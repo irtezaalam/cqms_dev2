@@ -1,0 +1,488 @@
+// CQMS database schema
+//
+// Implements the entities required by AGENTS.md:
+// users, projects, project_members, inspections, findings, issues,
+// corrective_actions, comments, timeline_events, notifications, audit_logs
+//
+// Design notes (decisions AGENTS.md left open, made explicit here):
+// - Auth is Credentials-based (email/password) for an internal enterprise
+//   tool, using JWT sessions — so no Account/Session/VerificationToken
+//   adapter tables are needed. See src/auth/auth.ts.
+// - A project-scoped, year-scoped NumberSequence table backs the
+//   GVT-INSP-2026-001 / GVT-QA-2026-001 numbering scheme so numbers are
+//   generated atomically instead of derived from row counts.
+// - TimelineEvent rows are append-only by convention: no code path in
+//   src/actions ever updates or deletes one. See src/lib/timeline.ts.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+/// Global role. A user's project-level role (ProjectMember.role) is what
+/// actually gates permissions on a given project — see src/lib/permissions.ts.
+enum Role {
+  QC
+  PIC
+  PROJECT_MANAGER
+  ADMIN
+}
+
+/// Governs which location tiers are mandatory when logging an issue during
+/// this inspection — see assertLocationMeetsMinimumTier() in
+/// src/lib/location-tree.ts. Set once at inspection creation and applies to
+/// every Finding/Issue logged within it.
+enum InspectionWorkType {
+  FINISHING
+  STRUCTURAL
+}
+
+enum FindingType {
+  OBSERVATION // informational only, no workflow
+  ISSUE // requires corrective action workflow
+}
+
+enum IssueSeverity {
+  CRITICAL
+  MAJOR
+  MINOR
+}
+
+/// Strict issue lifecycle. Allowed transitions are enforced in
+/// src/lib/issue-lifecycle.ts — this enum only defines the possible states.
+enum IssueStatus {
+  OPEN
+  IN_PROGRESS // a corrective action has been submitted, awaiting verification
+  PENDING_VERIFICATION
+  EXCEPTION_REQUESTED
+  EXCEPTION_APPROVED
+  EXCEPTION_REJECTED
+  CLOSED
+  REOPENED
+}
+
+enum CorrectiveActionStatus {
+  SUBMITTED
+  VERIFIED
+  REJECTED
+}
+
+enum VerificationDecision {
+  APPROVE
+  REJECT
+  REQUEST_INFO
+}
+
+enum TimelineEventType {
+  ISSUE_CREATED
+  ISSUE_TRIAGED
+  STATUS_CHANGED
+  ASSIGNMENT_CHANGED
+  COMMENT_ADDED
+  CORRECTIVE_ACTION_SUBMITTED
+  VERIFICATION_COMPLETED
+  EXCEPTION_REQUESTED
+  EXCEPTION_APPROVED
+  EXCEPTION_REJECTED
+  ISSUE_CLOSED
+  ISSUE_REOPENED
+}
+
+enum AttachmentType {
+  PHOTO
+  DOCUMENT
+}
+
+enum NumberSequenceType {
+  INSPECTION
+  ISSUE
+}
+
+enum NotificationType {
+  ISSUE_ASSIGNED
+  ISSUE_DUE_SOON
+  ISSUE_OVERDUE
+  CORRECTIVE_ACTION_SUBMITTED
+  VERIFICATION_COMPLETED
+  COMMENT_ADDED
+  ISSUE_CLOSED
+}
+
+// ---------------------------------------------------------------------------
+// Core models
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  projectMemberships ProjectMember[]
+  inspectionsCreated Inspection[]      @relation("InspectionCreatedBy")
+  findingsCreated    Finding[]         @relation("FindingCreatedBy")
+  issuesAssigned     Issue[]           @relation("IssueAssignedPic")
+  correctiveActions  CorrectiveAction[] @relation("CorrectiveActionSubmittedBy")
+  comments           Comment[]         @relation("CommentAuthor")
+  timelineEvents     TimelineEvent[]   @relation("TimelineEventActor")
+  notifications      Notification[]    @relation("NotificationRecipient")
+  auditLogs          AuditLog[]        @relation("AuditLogActor")
+  attachmentsUploaded Attachment[]     @relation("AttachmentUploadedBy")
+
+  @@map("users")
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  /// Short code used in every Inspection/Issue number — never the full
+  /// project name. e.g. "Green Valley Tower" -> "GVT".
+  code        String   @unique
+  description String?
+  isArchived  Boolean  @default(false)
+  /// Configurable labels for the first four location-hierarchy tiers,
+  /// set at project creation and renameable any time via
+  /// updateProjectLocationLabels() — e.g. a residential tower might use
+  /// "Block"/"Floor"/"Zone"/"Room" while a different project calls the
+  /// same four slots "Building"/"Level"/"Wing"/"Grid". The actual VALUES
+  /// within each tier (the specific blocks, specific floors, ...) live in
+  /// LocationNode, not here — these four columns are labels only.
+  locationTier1Label String @default("Block")
+  locationTier2Label String @default("Floor")
+  locationTier3Label String @default("Zone")
+  locationTier4Label String @default("Room")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members       ProjectMember[]
+  inspections   Inspection[]
+  issues        Issue[]
+  sequences     NumberSequence[]
+  locationNodes LocationNode[]
+
+  @@map("projects")
+}
+
+/// A user's role *on a specific project*. Kept separate from User.role so an
+/// org admin can, e.g., be QC on one project and PM on another.
+model ProjectMember {
+  id        String   @id @default(cuid())
+  projectId String
+  userId    String
+  role      Role
+  /// Optional trade/specialty (e.g. "Electrical", "MEP", "Waterproofing").
+  /// Most useful on PIC members — a PIC picker showing ten names with no
+  /// context forces whoever's assigning an issue to already know who does
+  /// what. Project-scoped rather than on User because the same person can
+  /// reasonably do different trades on different projects.
+  trade     String?
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@map("project_members")
+}
+
+/// Per-project, per-year, per-type atomic counter backing the numbering
+/// system (GVT-INSP-2026-001, GVT-QA-2026-001). See src/lib/numbering.ts.
+model NumberSequence {
+  id         String             @id @default(cuid())
+  projectId  String
+  year       Int
+  type       NumberSequenceType
+  lastNumber Int                @default(0)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, year, type])
+  @@map("number_sequences")
+}
+
+/// Per-project location hierarchy, up to 4 tiers deep (Tier 5 is the
+/// free-text `locationDetail` field on Finding/Issue — never a node here).
+///
+/// One flat self-referencing table rather than four separate tier-specific
+/// tables: every tier shares the same shape (a name, a parent, an archive
+/// flag), and Finding/Issue reference a SINGLE `locationNodeId` — whatever
+/// the deepest tier actually selected — rather than four separate nullable
+/// FK columns. The full breadcrumb (Tier1 > Tier2 > Tier3 > Tier4) is
+/// resolved by walking `parent` up to 3 times, which is safe and cheap
+/// precisely because tier depth is capped at exactly 4 by
+/// assertValidNewNode() in src/lib/location-tree.ts — this is NOT a
+/// general-purpose arbitrary-depth tree. A single FK also makes the
+/// mandatory-tier business rule trivial to check: "Tier 1+2 required"
+/// becomes "the selected node's tier is >= 2", not four separate nullable
+/// columns to reconcile against each other.
+///
+/// Deletion is soft (`isArchived`) rather than a real DELETE — hard-
+/// deleting a node that an existing Issue/Finding still references would
+/// either cascade-destroy historical records or leave them pointing at
+/// nothing, both unacceptable given how central audit-trail integrity is
+/// to this system (see AuditLog, TimelineEvent). Archiving a node also
+/// archives its descendants — see archiveLocationNode() in
+/// src/actions/locations.ts.
+model LocationNode {
+  id         String   @id @default(cuid())
+  projectId  String
+  /// 1-4. Tier 1 nodes have parentId = null; tier 2-4 nodes must have a
+  /// parent at exactly tier-1. Enforced in src/lib/location-tree.ts, not
+  /// achievable as a DB constraint with Prisma's schema language alone.
+  tier       Int
+  name       String
+  parentId   String?
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  project  Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent   LocationNode?  @relation("LocationNodeHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children LocationNode[] @relation("LocationNodeHierarchy")
+
+  findings Finding[]
+  issues   Issue[]
+
+  @@index([projectId, tier])
+  @@index([parentId])
+  @@map("location_nodes")
+}
+
+// ---------------------------------------------------------------------------
+// Inspection -> Finding -> Issue hierarchy
+// ---------------------------------------------------------------------------
+
+model Inspection {
+  id          String             @id @default(cuid())
+  /// e.g. GVT-INSP-2026-001
+  number      String             @unique
+  projectId   String
+  title       String
+  /// Governs the mandatory-tier rule applied to every Issue logged during
+  /// this inspection — see assertLocationMeetsMinimumTier() in
+  /// src/lib/location-tree.ts. Required at creation: every inspection is
+  /// either a finishing walk or a structural walk, never ambiguous.
+  workType    InspectionWorkType
+  /// Deliberately NO location fields here (previously building/floor/zone,
+  /// required). An inspection no longer carries a location of its own —
+  /// only individual Findings/Issues do, via locationNodeId. The QC's
+  /// first logged Finding establishes the location for that walk, and it
+  /// stays "sticky" (read from the most recently created Finding) as the
+  /// default for the next one — see getInspectionDetail() in
+  /// src/lib/queries.ts and LogFindingForm's defaultLocation prop.
+  scheduledAt DateTime?
+  completedAt DateTime?
+  createdById String
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy   User      @relation("InspectionCreatedBy", fields: [createdById], references: [id])
+  findings    Finding[]
+  // Issues may also be created directly inside an inspection without a
+  // finding in between — see Issue.inspectionId.
+  issues      Issue[]
+
+  @@index([projectId])
+  @@map("inspections")
+}
+
+model Finding {
+  id            String      @id @default(cuid())
+  inspectionId  String
+  type          FindingType
+  description   String
+  category      String?
+  /// The deepest location tier the QC selected (Tier 1, 2, 3, or 4 — see
+  /// LocationNode.tier). Nullable: location is optional for Observations,
+  /// and even for Issues it's only enforced by logFinding()'s own business
+  /// logic (minimum tier depth depends on the parent Inspection's
+  /// workType), not by a NOT NULL constraint here.
+  locationNodeId String?
+  /// Tier 5: QC-entered free text for precise detail within the selected
+  /// node (e.g. "Near Window 02"). Always optional, for both work types.
+  locationDetail String?
+  createdById   String
+  createdAt     DateTime    @default(now())
+
+  inspection   Inspection    @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  createdBy    User          @relation("FindingCreatedBy", fields: [createdById], references: [id])
+  locationNode LocationNode? @relation(fields: [locationNodeId], references: [id])
+  attachments  Attachment[]
+  /// Present only when this Observation-type finding was escalated, or when
+  /// the finding type is ISSUE and an Issue was generated from it.
+  issue        Issue?
+
+  @@index([inspectionId])
+  @@index([locationNodeId])
+  @@map("findings")
+}
+
+// ---------------------------------------------------------------------------
+// Issue + workflow
+// ---------------------------------------------------------------------------
+
+model Issue {
+  id            String        @id @default(cuid())
+  /// e.g. GVT-QA-2026-001
+  number        String        @unique
+  projectId     String
+  inspectionId  String
+  /// Nullable: an issue can be raised directly inside an inspection without
+  /// going through a Finding first (per AGENTS.md "Inspection rules").
+  findingId     String?       @unique
+  category      String
+  /// Nullable: severity/assignedPicId/dueDate are deliberately NOT required
+  /// at the moment a QC logs an issue in the field. A QC walking a site
+  /// doesn't always know the right PIC yet, or what the SLA-driven due
+  /// date should be, and forcing that decision mid-walk just produces bad
+  /// guesses under time pressure. An issue can exist, be numbered, and be
+  /// tracked with just a description + photos; triageIssue() fills these
+  /// in later (by the same QC after the walk, or by someone else). See
+  /// "needsTriage" logic wherever this is queried — an issue needs triage
+  /// whenever any of these three is still null.
+  severity      IssueSeverity?
+  /// UNLIKE Finding.locationNodeId (optional — Observations don't require
+  /// location), this is required: every Issue must have at least the
+  /// minimum mandatory tier selected for its inspection's work type
+  /// (Tier 1+2 for STRUCTURAL, all 4 for FINISHING) — enforced in
+  /// logFinding()/createIssueRecord() via
+  /// assertLocationMeetsMinimumTier() in src/lib/location-tree.ts.
+  locationNodeId String
+  /// Tier 5: QC-entered free text for precise detail. Always optional.
+  locationDetail String?
+  assignedPicId String?
+  dueDate       DateTime?
+  status        IssueStatus   @default(OPEN)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  closedAt      DateTime?
+
+  project           Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  inspection        Inspection         @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  finding           Finding?           @relation(fields: [findingId], references: [id])
+  locationNode      LocationNode       @relation(fields: [locationNodeId], references: [id])
+  assignedPic       User?              @relation("IssueAssignedPic", fields: [assignedPicId], references: [id])
+  correctiveActions CorrectiveAction[]
+  comments          Comment[]
+  timelineEvents    TimelineEvent[]
+
+  @@index([projectId])
+  @@index([locationNodeId])
+  @@index([assignedPicId])
+  @@index([status])
+  @@map("issues")
+}
+
+model CorrectiveAction {
+  id            String                 @id @default(cuid())
+  issueId       String
+  submittedById String
+  description   String
+  status        CorrectiveActionStatus @default(SUBMITTED)
+  createdAt     DateTime               @default(now())
+
+  issue       Issue        @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  submittedBy User         @relation("CorrectiveActionSubmittedBy", fields: [submittedById], references: [id])
+  attachments Attachment[]
+
+  @@index([issueId])
+  @@map("corrective_actions")
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  issueId   String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  issue       Issue        @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  author      User         @relation("CommentAuthor", fields: [authorId], references: [id])
+  attachments Attachment[]
+
+  @@index([issueId])
+  @@map("comments")
+}
+
+/// Append-only. No update/delete is ever exposed in src/actions —
+/// see src/lib/timeline.ts for the single write path.
+model TimelineEvent {
+  id        String            @id @default(cuid())
+  issueId   String
+  type      TimelineEventType
+  actorId   String
+  /// Free-form structured payload for the event, e.g.
+  /// { "from": "OPEN", "to": "IN_PROGRESS" } for a STATUS_CHANGED event.
+  metadata  Json?
+  createdAt DateTime          @default(now())
+
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  actor User  @relation("TimelineEventActor", fields: [actorId], references: [id])
+
+  @@index([issueId])
+  @@map("timeline_events")
+}
+
+/// Generic evidence/file attachment. Exactly one of the parent foreign keys
+/// should be set; enforced in application code (see src/actions) rather
+/// than the DB, since Prisma has no native polymorphic relation.
+model Attachment {
+  id                 String          @id @default(cuid())
+  url                String
+  type               AttachmentType
+  uploadedById       String
+  findingId          String?
+  correctiveActionId String?
+  commentId          String?
+  createdAt          DateTime        @default(now())
+
+  uploadedBy       User              @relation("AttachmentUploadedBy", fields: [uploadedById], references: [id])
+  finding          Finding?          @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  correctiveAction CorrectiveAction? @relation(fields: [correctiveActionId], references: [id], onDelete: Cascade)
+  comment          Comment?          @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@map("attachments")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  message   String
+  link      String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User @relation("AuditLogActor", fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
