@@ -33,7 +33,7 @@ export default async function CapturePage() {
       <div className="space-y-2">
         <h1 className="font-display text-3xl font-bold tracking-wide">Capture evidence</h1>
         <p className="text-sm text-charcoal-600 dark:text-concrete-200/70">
-          Project Managers monitor projects but don't log findings or submit corrective actions, so there's
+          Project Managers monitor projects but don&apos;t log findings or submit corrective actions, so there&apos;s
           nothing to capture here.
         </p>
       </div>

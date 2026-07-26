@@ -93,7 +93,7 @@ function ExistingUserForm({ projectId, existingUsers }: { projectId: string; exi
   if (existingUsers.length === 0) {
     return (
       <p className="text-sm text-charcoal-500 dark:text-concrete-200/60">
-        Everyone with an account is already on this project — use "Create new user" to add someone new.
+        Everyone with an account is already on this project — use &quot;Create new user&quot; to add someone new.
       </p>
     );
   }
