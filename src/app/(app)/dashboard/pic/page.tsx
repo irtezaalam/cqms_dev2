@@ -73,7 +73,7 @@ export default async function PicDashboardPage({
         <div>
           <h2 className="mb-2 font-display text-xl font-bold tracking-wide">Waiting on QC</h2>
           <p className="mb-3 text-sm text-charcoal-600 dark:text-concrete-200/70">
-            You've submitted a corrective action or exception request — no action needed from you right now.
+            You&apos;ve submitted a corrective action or exception request — no action needed from you right now.
           </p>
           <IssueViewToggle issues={waitingOnQc} />
         </div>

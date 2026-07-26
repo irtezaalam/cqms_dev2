@@ -81,7 +81,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         <div className="flex items-start gap-2 rounded-md border border-site-amber/40 bg-site-amber/10 p-3">
           <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-site-amber" />
           <p className="text-sm">
-            This project has no {missingRoles.join(" and no ")} assigned — it won't get{" "}
+            This project has no {missingRoles.join(" and no ")} assigned — it won&apos;t get{" "}
             {[!hasQc && "inspected", !hasPic && "corrective actions worked"].filter(Boolean).join(" or have ")}{" "}
             until someone is added below.
           </p>
