@@ -33,7 +33,7 @@ export function AddMemberForm({ projectId }: { projectId: string }) {
   return (
     <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-2">
       <div className="flex-1">
-        <label className="mb-1 block text-xs font-medium">Existing user's email</label>
+        <label className="mb-1 block text-xs font-medium">Existing user&apos;s email</label>
         <Input
           type="email"
           value={email}
