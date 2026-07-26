@@ -108,7 +108,7 @@ export async function logFinding(input: LogFindingInput) {
         locationDetail: data.locationDetail,
         createdById: user.id,
         attachments: {
-          create: (data.photoUrls ?? []).map((url) => ({
+          create: data.photoUrls.map((url) => ({
             url,
             type: "PHOTO" as const,
             uploadedById: user.id,

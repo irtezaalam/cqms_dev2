@@ -32,7 +32,7 @@ export async function addComment(input: CreateCommentInput) {
         authorId: user.id,
         body: data.body,
         attachments: {
-          create: (data.attachmentUrls ?? []).map((url) => ({
+          create: data.attachmentUrls.map((url) => ({
             url,
             type: "DOCUMENT" as const,
             uploadedById: user.id,

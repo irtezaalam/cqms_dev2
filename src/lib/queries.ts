@@ -343,17 +343,10 @@ export async function getIssueTrends(projectIds: string[], weeks = 8) {
 
   for (const issue of issues) {
     const createdIndex = bucketIndexFor(issue.createdAt);
-  
-    if (createdIndex !== null && buckets[createdIndex]) {
-      buckets[createdIndex].created += 1;
-    }
-  
+    if (createdIndex !== null) buckets[createdIndex].created += 1;
     if (issue.closedAt) {
       const closedIndex = bucketIndexFor(issue.closedAt);
-  
-      if (closedIndex !== null && buckets[closedIndex]) {
-        buckets[closedIndex].closed += 1;
-      }
+      if (closedIndex !== null) buckets[closedIndex].closed += 1;
     }
   }
 
@@ -510,6 +503,7 @@ export async function getProjectLocationTree(projectId: string) {
     orderBy: [{ tier: "asc" }, { name: "asc" }],
   });
 }
+
 export async function getUsersWithMemberships(options?: { page?: number }) {
   const page = Math.max(1, options?.page ?? 1);
 
@@ -534,5 +528,21 @@ export async function getUsersWithMemberships(options?: { page?: number }) {
   ]);
 
   return { users, totalCount, page, pageSize: USERS_PAGE_SIZE };
+}
+
+/**
+ * Every user NOT already a member of the given project — the fix for
+ * AddMemberForm requiring an admin to type a user's exact email from
+ * memory with no way to browse. Excludes existing members entirely rather
+ * than just flagging them, since re-adding an existing member belongs to
+ * the "change their role" flow (still the same addProjectMember action,
+ * just reached differently), not a fresh pick from this list.
+ */
+export async function getUsersNotOnProject(projectId: string) {
+  return prisma.user.findMany({
+    where: { projectMemberships: { none: { projectId } }, isActive: true },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, email: true, role: true },
+  });
 }
 

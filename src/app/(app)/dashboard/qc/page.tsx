@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth/auth";
 import { getUserProjects, getQcDashboardStats, listIssuesForProjects, listIssuesNeedingTriage } from "@/lib/queries";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { IssueViewToggle } from "@/components/issues/issue-view-toggle";
-import { Button } from "@/components/ui/button";
+import { NewInspectionButton } from "@/components/inspections/new-inspection-button";
 
 /** QC Dashboard (AGENTS.md): inspections completed, pending verifications, issues raised. */
 export default async function QcDashboardPage() {
@@ -27,11 +26,7 @@ export default async function QcDashboardPage() {
           <h1 className="font-display text-3xl font-bold tracking-wide">QC dashboard</h1>
           <p className="text-sm text-charcoal-600 dark:text-concrete-200/70">Your verification queue and inspection activity.</p>
         </div>
-        {projects[0] && (
-          <Link href={`/projects/${projects[0].id}/inspections/new`}>
-            <Button size="sm">New inspection</Button>
-          </Link>
-        )}
+        <NewInspectionButton projects={projects} />
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

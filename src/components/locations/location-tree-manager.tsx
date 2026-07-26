@@ -1,6 +1,7 @@
 import { AddLocationNodeForm } from "@/components/locations/add-location-node-form";
+import { CloneLocationForm } from "@/components/locations/clone-location-form";
 import { LocationNodeRow, type LocationNodeRowData } from "@/components/locations/location-node-row";
-import { Card, CardBody } from "@/components/ui/card";
+import { Card, CardHeader, CardBody } from "@/components/ui/card";
 
 export interface RawLocationNode {
   id: string;
@@ -49,17 +50,21 @@ export function LocationTreeManager({
     return byTier[tier - 1]?.filter((n) => !n.isArchived).map((n) => ({ id: n.id, name: n.name })) ?? [];
   }
 
-  const tierLabelByLevel: Record<1 | 2 | 3 | 4, string> = {
-    1: tierLabels.tier1,
-    2: tierLabels.tier2,
-    3: tierLabels.tier3,
-    4: tierLabels.tier4,
-  };
-  
+  const tierLabelByLevel = [tierLabels.tier1, tierLabels.tier2, tierLabels.tier3, tierLabels.tier4];
+
   return (
     <div className="space-y-4">
-      {([1, 2, 3, 4] as const).map((tier) => {
-        const tierLabel = tierLabelByLevel[tier];
+      <Card>
+        <CardHeader>
+          <h3 className="font-medium">Clone a layout onto other locations</h3>
+        </CardHeader>
+        <CardBody>
+          <CloneLocationForm projectId={projectId} nodes={nodes} tierLabels={tierLabels} />
+        </CardBody>
+      </Card>
+
+      {[1, 2, 3, 4].map((tier) => {
+        const tierLabel = tierLabelByLevel[tier - 1];
         const tierNodes = byTier[tier] ?? [];
         const moveOptions = tier > 1 ? activeParentOptions(tier) : undefined;
 

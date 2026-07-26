@@ -17,7 +17,7 @@ export default function AppNotFound() {
       </p>
       <h1 className="font-display text-2xl font-bold tracking-wide">Not found</h1>
       <p className="max-w-sm text-sm text-charcoal-600 dark:text-concrete-200/70">
-        This page doesn&apos;t exist, or you don&apos;t have access to it.
+        This page doesn't exist, or you don't have access to it.
       </p>
       <Link href="/dashboard">
         <Button variant="outline" size="sm">

@@ -492,6 +492,94 @@ that creates `LocationNode` rows from the distinct old string values and
 relinks existing rows — not something this scaffold attempts
 automatically.
 
+## Walked through every role again, then fixed what turned up
+
+A fourth pass — go through QC, PIC, Admin, and (reasoning from the code,
+since none was seeded) Project Manager one more time, specifically looking
+for friction the location-hierarchy and multi-project seed-data rounds
+might have introduced or exposed. Two were reported directly and verified
+against the code before fixing anything else:
+
+- **QC dashboard's "New inspection" always guessed the first project.**
+  Hardcoded to `projects[0].id` — harmless with one project, a real bug
+  with several. The new seed data makes this concrete: Swapnil Das is QC
+  on three projects, and the button used to silently route him to
+  whichever sorts alphabetically first regardless of which site he's
+  actually on. `NewInspectionButton`
+  (`src/components/inspections/new-inspection-button.tsx`) shows a plain
+  one-tap link when there's only one project (no picker when there's
+  nothing to pick), and an inline project select + button when there's
+  more than one.
+- **The mobile nav's camera button ignored the viewer's role.** The single
+  most prominent button on the phone went to `/capture` for every role,
+  but `/capture`'s only job — pick an inspection to log a finding into —
+  requires `finding:create`, which PIC doesn't have. `/capture` is now
+  role-aware: QC/Admin keep the existing inspection-picker; PIC instead
+  picks one of their own open issues and lands on that issue's detail
+  page, where their real evidence flow (`CorrectiveActionForm`'s camera)
+  already lives. `PROJECT_MANAGER` has no camera-relevant action anywhere
+  in the app, so `MobileNav` (now role-aware, via a `role` prop threaded
+  from `(app)/layout.tsx`) doesn't show them the shortcut at all — falls
+  back to a plain, evenly-spaced 3-tab bar instead of a button that leads
+  nowhere.
+- **`/capture`'s own empty state was a dead end.** "No open inspections.
+  Start one from a project page first." — with no link. Fixed alongside
+  the role-awareness work above.
+- **`AddMemberForm` required typing a user's exact email from memory.**
+  No dropdown, no browsing who exists. Replaced with a picker
+  (`getUsersNotOnProject()` in `src/lib/queries.ts` — every user not
+  already on this project) plus a second mode, "Create new user," for
+  when the person doesn't have an account at all yet.
+- **Creating a user and staffing a project were two fully disconnected
+  flows.** `createUser()` never touched project membership at all — the
+  only bridge was a text hint linking to a completely separate page. New
+  `createUserAndAddToProject()` (`src/actions/users.ts`) does both in one
+  transaction, so there's no partial-failure state where the account
+  exists but was never actually added (or the reverse).
+- **Finishing project creation skipped staffing entirely.** `ProjectForm`
+  used to route straight to `/locations` after creating a project, never
+  mentioning members. Now routes to the plain project page instead, which
+  itself gained a staffing-gap banner (missing QC/PIC, inline on the page
+  itself — not just the dashboard-wide version) so an unstaffed brand-new
+  project is impossible to miss.
+- **No way to remove someone from a project, and no visible way to change
+  their role.** Role change technically worked before (re-submitting the
+  add-member form with the same email upserts the role) but nothing
+  hinted this was possible. Added `removeProjectMember()` and gave every
+  member row its own inline "change role" / "remove" controls
+  (`ProjectMemberRow`, `src/components/projects/project-member-row.tsx`)
+  — Admin-only; everyone else still sees the member list, just without
+  the edit affordances.
+
+## Cloning a location layout onto other floors
+
+A separate, concrete ask: "multiple floors with the same exact layout but
+some in the middle could have a difference in layout... admin needs to
+input manually all the same data for each floor which could be tedious."
+This was flagged as a known, deliberately-unbuilt gap when the location
+hierarchy feature first shipped ("no bulk import... a meaningfully
+different scope of work") — this round builds the specific version of it
+that actually matches the real scenario: not a generic CSV importer, but
+"build one floor's layout once, apply it to as many other floors as share
+it, in one action; floors with a different layout are just left out and
+handled separately."
+
+`cloneLocationSubtree()` (`src/actions/locations.ts`) and its schema
+(`src/lib/validations/location.ts`) walk a source node's descendant
+subtree and recreate an isomorphic copy under one or more targets — both
+existing empty nodes (picked from a list) and brand-new ones (typed as
+names, created on the fly under the source's own parent). Recursion is
+safe and bounded by construction: at most 3 levels deep from a Tier 1
+source, since `MAX_TIER` is a hard constant. Targets that already have
+children are rejected up front with a clear, specific error rather than
+silently merged or overwritten — the UI (`CloneLocationForm`,
+`src/components/locations/clone-location-form.tsx`) pre-filters every
+candidate list to what the action would actually accept, so that
+rejection should never actually be hit through normal use. Every clone
+writes one audit log entry recording the source, targets, and total
+nodes created — this can create a lot of rows in one action, more
+consequential than a single add/rename.
+
 ## How the AGENTS.md rules map to code
 
 | Rule | Where it's enforced |
@@ -597,14 +685,15 @@ coding rules" (incremental building, scoped changes):
 - **CSV export has no date-range or column selection** — it's every issue
   across every visible project, every time. Good enough for "give me
   something to paste into a spreadsheet," not a real reporting tool.
-- **No bulk import for the location hierarchy.** Every location is added
-  one at a time through the management UI. For a real tower — 30 floors x
-  several zones x dozens of rooms — hand-entering hundreds of Tier 4 nodes
-  through `AddLocationNodeForm` one at a time would be genuinely painful.
-  A CSV-paste or spreadsheet-upload importer is a real, valuable next
-  step; deliberately not built here since it's a meaningfully different
-  scope of work (parsing, validation, bulk transaction) than the tree CRUD
-  this round covers.
+- **Bulk import is now partial, not absent.** `cloneLocationSubtree()`
+  solves the specific "many floors, one shared layout" case — but there's
+  still no way to bulk-create locations that AREN'T copies of something
+  that already exists (e.g. pasting a spreadsheet of 30 distinctly-named
+  floors with no common template). A CSV-paste or spreadsheet-upload
+  importer for genuinely fresh data is still a real, valuable next step;
+  deliberately not built here, since it's a meaningfully different scope
+  of work (parsing, per-row validation, bulk transaction) than either the
+  original tree CRUD or the clone feature.
 - **No search/type-ahead in the location dropdowns.** Fine for a
   reasonably sized tier (dozens of options), but a plain `<select>` gets
   unwieldy if one project genuinely has, say, 200 rooms under one wing.

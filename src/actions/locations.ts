@@ -5,7 +5,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireUser, requireProjectRole } from "@/lib/session";
 import { parseInput } from "@/lib/parse-input";
-import { assertValidNewNode, assertValidMove } from "@/lib/location-tree";
+import { assertValidNewNode, assertValidMove, assertValidCloneTargets } from "@/lib/location-tree";
+import type { Prisma } from "@prisma/client";
 import {
   createLocationNodeSchema,
   renameLocationNodeSchema,
@@ -13,10 +14,12 @@ import {
   unarchiveLocationNodeSchema,
   moveLocationNodeSchema,
   updateProjectLocationLabelsSchema,
+  cloneLocationSubtreeSchema,
   type CreateLocationNodeInput,
   type RenameLocationNodeInput,
   type MoveLocationNodeInput,
   type UpdateProjectLocationLabelsInput,
+  type CloneLocationSubtreeInput,
 } from "@/lib/validations/location";
 
 /**
@@ -212,6 +215,125 @@ export async function updateProjectLocationLabels(input: UpdateProjectLocationLa
   revalidatePath(`/projects/${data.projectId}/locations`);
   revalidatePath(`/projects/${data.projectId}`);
   return project;
+}
+
+/**
+ * Recursively copies sourceNodeId's ACTIVE children — and their children,
+ * down to MAX_TIER — onto targetNodeId. Safe as genuine (not just
+ * bounded-loop) recursion because the deepest possible tier is a hard
+ * constant: from any given tier, there are at most 3 more levels below
+ * it, so this can never run away regardless of how it's called.
+ */
+async function cloneChildrenInto(
+  tx: Prisma.TransactionClient,
+  sourceNodeId: string,
+  targetNodeId: string,
+  projectId: string
+): Promise<number> {
+  const children = await tx.locationNode.findMany({
+    where: { parentId: sourceNodeId, isArchived: false },
+  });
+
+  let created = 0;
+  for (const child of children) {
+    const newChild = await tx.locationNode.create({
+      data: { projectId, tier: child.tier, name: child.name, parentId: targetNodeId },
+    });
+    created += 1;
+    created += await cloneChildrenInto(tx, child.id, newChild.id, projectId);
+  }
+  return created;
+}
+
+/**
+ * "Multiple floors with the same exact layout... admin needs to input
+ * manually all the same data for each floor." Clones a source node's
+ * entire descendant structure onto one or more targets — existing empty
+ * nodes, brand-new siblings created on the fly, or a mix of both in the
+ * same call. Floors that differ from the template are simply left out of
+ * both lists and built/edited normally.
+ */
+export async function cloneLocationSubtree(input: CloneLocationSubtreeInput) {
+  const data = parseInput(cloneLocationSubtreeSchema, input);
+  const user = await requireUser();
+  assertCanManageLocations(user.role);
+
+  const source = await prisma.locationNode.findUniqueOrThrow({ where: { id: data.sourceNodeId } });
+  if (source.projectId !== data.projectId) {
+    throw new Error("Source location does not belong to this project.");
+  }
+
+  // De-duplicate defensively — a duplicate id in the list would otherwise
+  // pass the "is it empty" pre-check once, then get cloned into twice
+  // inside the transaction, silently doubling that target's children.
+  const existingTargetIds = Array.from(new Set(data.existingTargetIds));
+  if (existingTargetIds.includes(source.id)) {
+    throw new Error("A location can't be cloned onto itself.");
+  }
+
+  const existingTargets = existingTargetIds.length
+    ? await prisma.locationNode.findMany({ where: { id: { in: existingTargetIds } } })
+    : [];
+  if (existingTargets.length !== existingTargetIds.length) {
+    throw new Error("One or more selected target locations could not be found.");
+  }
+
+  assertValidCloneTargets({
+    sourceTier: source.tier,
+    sourceProjectId: source.projectId,
+    targets: existingTargets.map((t) => ({ tier: t.tier, projectId: t.projectId })),
+  });
+
+  // Reject cloning onto a target that already has children — merging an
+  // existing structure with a cloned one has ambiguous semantics (which
+  // rooms belong to which layout?). The admin should archive/clear a
+  // non-empty target first if they genuinely want to replace it wholesale.
+  if (existingTargets.length > 0) {
+    const childCounts = await prisma.locationNode.groupBy({
+      by: ["parentId"],
+      where: { parentId: { in: existingTargetIds }, isArchived: false },
+      _count: { _all: true },
+    });
+    const nonEmptyIds = new Set(childCounts.filter((c) => c._count._all > 0).map((c) => c.parentId));
+    if (nonEmptyIds.size > 0) {
+      const names = existingTargets.filter((t) => nonEmptyIds.has(t.id)).map((t) => t.name);
+      throw new Error(`These locations already have children and can't be cloned onto: ${names.join(", ")}.`);
+    }
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    const targetNodeIds: string[] = [...existingTargetIds];
+
+    // New siblings are created under the SAME parent as source — the
+    // natural reading of "more floors in the same tower" — at the same
+    // tier as source.
+    for (const name of data.newTargetNames) {
+      const newSibling = await tx.locationNode.create({
+        data: { projectId: data.projectId, tier: source.tier, name, parentId: source.parentId },
+      });
+      targetNodeIds.push(newSibling.id);
+    }
+
+    let nodesCreated = data.newTargetNames.length;
+    for (const targetId of targetNodeIds) {
+      nodesCreated += await cloneChildrenInto(tx, source.id, targetId, data.projectId);
+    }
+
+    await tx.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "location.cloned",
+        entityType: "LocationNode",
+        entityId: source.id,
+        metadata: { sourceName: source.name, targetCount: targetNodeIds.length, nodesCreated },
+      },
+    });
+
+    return { targetCount: targetNodeIds.length, nodesCreated };
+  });
+
+  revalidatePath(`/projects/${data.projectId}/locations`);
+  return result;
 }
 
 const getLocationChildrenSchema = z.object({

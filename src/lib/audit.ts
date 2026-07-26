@@ -9,7 +9,7 @@ import type { Prisma } from "@prisma/client";
  */
 export async function recordAuditLog(
   tx: Prisma.TransactionClient,
-  params: { actorId: string; action: string; entityType: string; entityId: string; metadata?: Prisma.InputJsonValue; }
+  params: { actorId: string; action: string; entityType: string; entityId: string; metadata?: Record<string, unknown> }
 ) {
   return tx.auditLog.create({
     data: {

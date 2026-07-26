@@ -112,6 +112,37 @@ export function assertLocationMeetsMinimumTier(workType: InspectionWorkType, sel
   }
 }
 
+/**
+ * "Multiple floors with the same exact layout... admin needs to input
+ * manually all the same data for each floor." Validates a batch clone:
+ * every target must be at the same tier as the source (that's what makes
+ * the source's children — which are one tier deeper — land at the right
+ * depth under each target), and every target must belong to the same
+ * project as the source. Does NOT check "is the target empty" here — that
+ * requires a database read (how many children does it currently have),
+ * which is the caller's job (cloneLocationSubtree in
+ * src/actions/locations.ts), not this pure-arithmetic validator.
+ */
+export function assertValidCloneTargets(params: {
+  sourceTier: number;
+  sourceProjectId: string;
+  targets: { tier: number; projectId: string }[];
+}): void {
+  if (params.sourceTier >= MAX_TIER) {
+    throw new InvalidLocationTierError(`A Tier ${MAX_TIER} location has no children to clone.`);
+  }
+  for (const target of params.targets) {
+    if (target.projectId !== params.sourceProjectId) {
+      throw new InvalidLocationTierError("Cannot clone a location's structure onto a target in a different project.");
+    }
+    if (target.tier !== params.sourceTier) {
+      throw new InvalidLocationTierError(
+        `Clone targets must be Tier ${params.sourceTier}, same as the source (got Tier ${target.tier}).`
+      );
+    }
+  }
+}
+
 export interface LocationBreadcrumbNode {
   id: string;
   tier: number;
