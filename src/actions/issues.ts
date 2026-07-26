@@ -161,14 +161,14 @@ export async function verifyIssue(input: VerifyIssueInput) {
       const decisionLabel = data.decision === "REJECT" ? "rejected" : "needs more info";
       const notePreview = data.note ? `: "${data.note.slice(0, 80)}${data.note.length > 80 ? "…" : ""}"` : "";
       if (issue.assignedPicId) {
-        await notifyUser(tx, {
-          userId: issue.assignedPicId,
-          type: "VERIFICATION_COMPLETED",
-          message: `Issue ${issue.number} ${decisionLabel}${notePreview}`,
-          link: `/issues/${issue.id}`,
-        });
-      }
+	  await notifyUser(tx, {
+        userId: issue.assignedPicId,
+        type: "VERIFICATION_COMPLETED",
+        message: `Issue ${issue.number} ${decisionLabel}${notePreview}`,
+        link: `/issues/${issue.id}`,
+      });
     }
+	}
   });
 
   revalidatePath(`/issues/${issue.id}`);

@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AlertTriangle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { getUsersNotOnProject } from "@/lib/queries";
 import { requireProjectAccess } from "@/lib/session";
 import { Card, CardHeader, CardBody } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { IdPlate } from "@/components/ui/id-plate";
 import { AddMemberForm } from "@/components/projects/add-member-form";
+import { ProjectMemberRow } from "@/components/projects/project-member-row";
 import { ArchiveProjectControl } from "@/components/projects/archive-project-control";
 import { formatDate } from "@/lib/utils";
 
@@ -28,6 +31,19 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   if (!project) notFound();
 
   const openIssues = await prisma.issue.count({ where: { projectId, status: { not: "CLOSED" } } });
+
+  // Fix: creating a project used to route straight to /locations with
+  // zero mention of staffing, and nothing on the project page itself
+  // called out a staffing gap — this banner (visible to everyone who can
+  // see the page, same as the dashboard-wide version) makes it immediately
+  // obvious right after a brand-new, unstaffed project is created.
+  const hasQc = project.members.some((m) => m.role === "QC");
+  const hasPic = project.members.some((m) => m.role === "PIC");
+  const missingRoles = [!hasQc && "QC", !hasPic && "PIC"].filter(Boolean) as string[];
+
+  // Fix: AddMemberForm used to require typing a user's exact email from
+  // memory with no way to browse who exists — this powers the new picker.
+  const usersNotOnProject = user.role === "ADMIN" ? await getUsersNotOnProject(projectId) : [];
 
   return (
     <div className="space-y-6">
@@ -60,6 +76,17 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           )}
         </div>
       </div>
+
+      {!project.isArchived && missingRoles.length > 0 && (
+        <div className="flex items-start gap-2 rounded-md border border-site-amber/40 bg-site-amber/10 p-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-site-amber" />
+          <p className="text-sm">
+            This project has no {missingRoles.join(" and no ")} assigned — it won't get{" "}
+            {[!hasQc && "inspected", !hasPic && "corrective actions worked"].filter(Boolean).join(" or have ")}{" "}
+            until someone is added below.
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Card className="p-4">
@@ -113,30 +140,31 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           <h3 className="font-medium">Project members</h3>
         </CardHeader>
         <CardBody className="space-y-3">
-          <div className="space-y-2">
-            {project.members.map((m) => (
-              <div key={m.id} className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium">{m.user.name}</p>
-                  <p className="text-xs text-charcoal-500 dark:text-concrete-200/60">{m.user.email}</p>
+          <div className="divide-y divide-charcoal-900/5 dark:divide-white/5">
+            {project.members.map((m) =>
+              user.role === "ADMIN" ? (
+                <ProjectMemberRow
+                  key={m.id}
+                  projectId={project.id}
+                  member={{ userId: m.user.id, name: m.user.name, email: m.user.email, role: m.role, trade: m.trade }}
+                />
+              ) : (
+                <div key={m.id} className="flex items-center justify-between py-1">
+                  <div>
+                    <p className="text-sm font-medium">{m.user.name}</p>
+                    <p className="text-xs text-charcoal-500 dark:text-concrete-200/60">{m.user.email}</p>
+                  </div>
+                  <Badge>{m.role.replace("_", " ")}</Badge>
                 </div>
-                <Badge>{m.role.replace("_", " ")}</Badge>
-              </div>
-            ))}
+              )
+            )}
             {project.members.length === 0 && (
-              <p className="text-sm text-charcoal-500 dark:text-concrete-200/60">No members yet.</p>
+              <p className="py-1 text-sm text-charcoal-500 dark:text-concrete-200/60">No members yet.</p>
             )}
           </div>
           {user.role === "ADMIN" && (
             <div className="border-t border-charcoal-900/10 pt-3 dark:border-white/10">
-              <AddMemberForm projectId={project.id} />
-              <p className="mt-2 text-xs text-charcoal-500 dark:text-concrete-200/60">
-                The user must already have an account —{" "}
-                <Link href="/admin/users" className="underline">
-                  create one here
-                </Link>{" "}
-                first if needed.
-              </p>
+              <AddMemberForm projectId={project.id} existingUsers={usersNotOnProject} />
             </div>
           )}
         </CardBody>

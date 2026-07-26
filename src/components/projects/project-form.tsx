@@ -43,7 +43,7 @@ export function ProjectForm() {
           locationTier3Label: tier3Label,
           locationTier4Label: tier4Label,
         });
-        router.push(`/projects/${project.id}/locations`);
+        router.push(`/projects/${project.id}`);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not create project.");
       }
@@ -77,7 +77,7 @@ export function ProjectForm() {
       <div className="rounded-md border border-charcoal-900/10 p-3 dark:border-white/10">
         <p className="mb-2 text-sm font-medium">Location hierarchy tier names</p>
         <p className="mb-3 text-xs text-charcoal-500 dark:text-concrete-200/60">
-          Match your project&apos;s terminology — you can rename these any time later. Actual locations (specific
+          Match your project's terminology — you can rename these any time later. Actual locations (specific
           blocks, floors, etc.) are added after the project is created.
         </p>
         <div className="grid grid-cols-2 gap-2">

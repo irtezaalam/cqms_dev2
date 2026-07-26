@@ -50,6 +50,43 @@ export async function createProject(input: CreateProjectInput) {
   return project;
 }
 
+/**
+ * There was no way to remove someone from a project at all — team
+ * composition changes over a project's life (people leave, get
+ * reassigned), and the only "fix" was re-running addProjectMember with a
+ * different role, which doesn't cover removal. Deliberately doesn't block
+ * removing the last QC/PIC on a project — that's exactly the situation
+ * the "unstaffed project" warning (src/lib/queries.ts getUnstaffedProjects)
+ * exists to surface, not something this action should prevent.
+ */
+export async function removeProjectMember(params: { projectId: string; userId: string }) {
+  const user = await requireUser();
+  assertAdmin(user.role);
+
+  const membership = await prisma.projectMember.findUnique({
+    where: { projectId_userId: { projectId: params.projectId, userId: params.userId } },
+  });
+  if (!membership) {
+    throw new Error("This user is not a member of this project.");
+  }
+
+  await prisma.projectMember.delete({
+    where: { projectId_userId: { projectId: params.projectId, userId: params.userId } },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      actorId: user.id,
+      action: "project.member_removed",
+      entityType: "Project",
+      entityId: params.projectId,
+      metadata: { removedUserId: params.userId, hadRole: membership.role },
+    },
+  });
+
+  revalidatePath(`/projects/${params.projectId}`);
+}
+
 export async function addProjectMember(input: AddProjectMemberInput) {
   const data = parseInput(addProjectMemberSchema, input);
   const user = await requireUser();

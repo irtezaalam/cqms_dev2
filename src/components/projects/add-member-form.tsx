@@ -2,13 +2,73 @@
 
 import { useState, useTransition } from "react";
 import { addProjectMember } from "@/actions/projects";
+import { createUserAndAddToProject } from "@/actions/users";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 
-export function AddMemberForm({ projectId }: { projectId: string }) {
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"QC" | "PIC" | "PROJECT_MANAGER" | "ADMIN">("PIC");
+export interface ExistingUserOption {
+  id: string;
+  name: string;
+  email: string;
+}
+
+type Role = "QC" | "PIC" | "PROJECT_MANAGER" | "ADMIN";
+
+/**
+ * Fix: this used to be a single blind email <Input> — the admin had to
+ * already know a person's exact email from memory, with no way to browse
+ * who exists. Now a dropdown of every user NOT already on this project
+ * (getUsersNotOnProject in src/lib/queries.ts), plus a toggle into an
+ * inline "create a new user" form for when the person doesn't have an
+ * account yet at all — previously a fully separate trip to /admin/users
+ * with no way to also add them to a project in that same step.
+ */
+export function AddMemberForm({
+  projectId,
+  existingUsers,
+}: {
+  projectId: string;
+  existingUsers: ExistingUserOption[];
+}) {
+  const [mode, setMode] = useState<"existing" | "new">(existingUsers.length > 0 ? "existing" : "new");
+
+  return (
+    <div className="space-y-3">
+      {existingUsers.length > 0 && (
+        <div className="flex gap-1">
+          <ModeButton active={mode === "existing"} onClick={() => setMode("existing")} label="Add existing user" />
+          <ModeButton active={mode === "new"} onClick={() => setMode("new")} label="Create new user" />
+        </div>
+      )}
+      {mode === "existing" ? (
+        <ExistingUserForm projectId={projectId} existingUsers={existingUsers} />
+      ) : (
+        <NewUserForm projectId={projectId} />
+      )}
+    </div>
+  );
+}
+
+function ModeButton({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={
+        active
+          ? "rounded-sm bg-charcoal-900 px-2.5 py-1 text-xs font-medium text-white dark:bg-white dark:text-charcoal-900"
+          : "rounded-sm bg-charcoal-900/5 px-2.5 py-1 text-xs font-medium text-charcoal-700 hover:bg-charcoal-900/10 dark:bg-white/5 dark:text-concrete-200/80 dark:hover:bg-white/10"
+      }
+    >
+      {label}
+    </button>
+  );
+}
+
+function ExistingUserForm({ projectId, existingUsers }: { projectId: string; existingUsers: ExistingUserOption[] }) {
+  const [userId, setUserId] = useState(existingUsers[0]?.id ?? "");
+  const [role, setRole] = useState<Role>("PIC");
   const [trade, setTrade] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -16,13 +76,13 @@ export function AddMemberForm({ projectId }: { projectId: string }) {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const user = existingUsers.find((u) => u.id === userId);
+    if (!user) return;
     setError(null);
     setSuccess(false);
     startTransition(async () => {
       try {
-        await addProjectMember({ projectId, email, role, trade: trade || undefined });
-        setEmail("");
-        setTrade("");
+        await addProjectMember({ projectId, email: user.email, role, trade: trade || undefined });
         setSuccess(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not add member.");
@@ -30,21 +90,29 @@ export function AddMemberForm({ projectId }: { projectId: string }) {
     });
   }
 
+  if (existingUsers.length === 0) {
+    return (
+      <p className="text-sm text-charcoal-500 dark:text-concrete-200/60">
+        Everyone with an account is already on this project — use "Create new user" to add someone new.
+      </p>
+    );
+  }
+
   return (
     <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-2">
       <div className="flex-1">
-        <label className="mb-1 block text-xs font-medium">Existing user&apos;s email</label>
-        <Input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="name@company.com"
-          required
-        />
+        <label className="mb-1 block text-xs font-medium">Person</label>
+        <Select value={userId} onChange={(e) => setUserId(e.target.value)}>
+          {existingUsers.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name} — {u.email}
+            </option>
+          ))}
+        </Select>
       </div>
       <div>
         <label className="mb-1 block text-xs font-medium">Role on this project</label>
-        <Select value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
+        <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
           <option value="QC">QC</option>
           <option value="PIC">PIC</option>
           <option value="PROJECT_MANAGER">Project Manager</option>
@@ -58,10 +126,80 @@ export function AddMemberForm({ projectId }: { projectId: string }) {
         </div>
       )}
       <Button type="submit" size="sm" disabled={isPending}>
-        {isPending ? "Adding…" : "Add member"}
+        {isPending ? "Adding…" : "Add to project"}
       </Button>
       {error && <p className="w-full text-sm text-site-red">{error}</p>}
-      {success && <p className="w-full text-sm text-site-green">Member added.</p>}
+      {success && !error && <p className="w-full text-sm text-site-green">Added.</p>}
+    </form>
+  );
+}
+
+function NewUserForm({ projectId }: { projectId: string }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<Role>("PIC");
+  const [trade, setTrade] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+  const [isPending, startTransition] = useTransition();
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSuccess(false);
+    startTransition(async () => {
+      try {
+        await createUserAndAddToProject({ name, email, password, role, projectId, trade: trade || undefined });
+        setName("");
+        setEmail("");
+        setPassword("");
+        setTrade("");
+        setSuccess(true);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not create and add this user.");
+      }
+    });
+  }
+
+  const canSubmit = name.trim() && email.trim() && password.length >= 8;
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="mb-1 block text-xs font-medium">Name</label>
+          <Input value={name} onChange={(e) => setName(e.target.value)} required />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium">Email</label>
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium">Temporary password</label>
+          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium">Role on this project</label>
+          <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            <option value="QC">QC</option>
+            <option value="PIC">PIC</option>
+            <option value="PROJECT_MANAGER">Project Manager</option>
+            <option value="ADMIN">Admin</option>
+          </Select>
+        </div>
+      </div>
+      {role === "PIC" && (
+        <div>
+          <label className="mb-1 block text-xs font-medium">Trade (optional)</label>
+          <Input value={trade} onChange={(e) => setTrade(e.target.value)} placeholder="e.g. Electrical" />
+        </div>
+      )}
+      {error && <p className="text-sm text-site-red">{error}</p>}
+      {success && !error && <p className="text-sm text-site-green">Created and added to this project.</p>}
+      <Button type="submit" size="sm" disabled={isPending || !canSubmit}>
+        {isPending ? "Creating…" : "Create & add to project"}
+      </Button>
     </form>
   );
 }

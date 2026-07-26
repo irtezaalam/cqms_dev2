@@ -74,17 +74,21 @@ export default async function IssuesPage({
     prisma.issue.findMany({
       where,
       include: {
-        assignedPic: {
-          select: { name: true },
-        },
-        locationNode: {
-          select: {
-            id: true,
-            tier: true,
-            name: true,
-          },
-        },
-      },
+				  assignedPic: {
+					select: {
+					  name: true,
+					},
+				  },
+				  locationNode: {
+					select: {
+					  id: true,
+					  name: true,
+					  tier: true,
+					},
+				  },
+				},
+      // nulls last so untriaged issues (no due date yet) don't sort above
+      // ones with real, actionable due dates.
       orderBy: { dueDate: { sort: "asc", nulls: "last" } },
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,

@@ -14,36 +14,34 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
-    "postinstall": "prisma generate"
+	"postinstall": "prisma generate"
   },
   "dependencies": {
-    "@prisma/client": "5.22.0",
-    "bcryptjs": "2.4.3",
-    "clsx": "2.1.1",
-    "date-fns": "4.1.0",
-    "lucide-react": "0.469.0",
     "next": "15.1.11",
-    "next-auth": "5.0.0-beta.25",
     "react": "19.0.0",
     "react-dom": "19.0.0",
+    "next-auth": "5.0.0-beta.25",
+    "@prisma/client": "5.22.0",
+    "bcryptjs": "2.4.3",
+    "zod": "3.24.1",
+    "clsx": "2.1.1",
     "tailwind-merge": "2.6.0",
-    "zod": "3.24.1"
+    "date-fns": "4.1.0",
+    "lucide-react": "0.469.0"
   },
   "devDependencies": {
-    "@types/bcryptjs": "2.4.6",
+    "typescript": "5.7.3",
     "@types/node": "22.10.5",
     "@types/react": "19.0.7",
     "@types/react-dom": "19.0.3",
-    "@typescript-eslint/eslint-plugin": "^8.65.0",
-    "@typescript-eslint/parser": "^8.65.0",
+    "@types/bcryptjs": "2.4.6",
+    "prisma": "5.22.0",
+    "tailwindcss": "3.4.17",
+    "postcss": "8.4.49",
     "autoprefixer": "10.4.20",
     "eslint": "9.18.0",
     "eslint-config-next": "15.1.6",
-    "postcss": "8.4.49",
-    "prisma": "5.22.0",
-    "tailwindcss": "3.4.17",
-    "tsx": "4.19.2",
-    "typescript": "5.7.3"
+    "tsx": "4.19.2"
   },
   "engines": {
     "node": ">=20.0.0"
