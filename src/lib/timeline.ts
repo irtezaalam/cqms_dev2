@@ -22,7 +22,7 @@ export async function recordTimelineEvent(
     issueId: string;
     type: TimelineEventType;
     actorId: string;
-    metadata?: Record<string, unknown>;
+    metadata?: Prisma.InputJsonValue;
   }
 ) {
   return tx.timelineEvent.create({

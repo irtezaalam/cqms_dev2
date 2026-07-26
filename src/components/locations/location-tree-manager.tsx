@@ -49,12 +49,17 @@ export function LocationTreeManager({
     return byTier[tier - 1]?.filter((n) => !n.isArchived).map((n) => ({ id: n.id, name: n.name })) ?? [];
   }
 
-  const tierLabelByLevel = [tierLabels.tier1, tierLabels.tier2, tierLabels.tier3, tierLabels.tier4];
-
+  const tierLabelByLevel: Record<1 | 2 | 3 | 4, string> = {
+    1: tierLabels.tier1,
+    2: tierLabels.tier2,
+    3: tierLabels.tier3,
+    4: tierLabels.tier4,
+  };
+  
   return (
     <div className="space-y-4">
-      {[1, 2, 3, 4].map((tier) => {
-        const tierLabel = tierLabelByLevel[tier - 1];
+      {([1, 2, 3, 4] as const).map((tier) => {
+        const tierLabel = tierLabelByLevel[tier];
         const tierNodes = byTier[tier] ?? [];
         const moveOptions = tier > 1 ? activeParentOptions(tier) : undefined;
 

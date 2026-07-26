@@ -73,9 +73,18 @@ export default async function IssuesPage({
   const [issues, totalCount] = await Promise.all([
     prisma.issue.findMany({
       where,
-      include: { assignedPic: { select: { name: true } } },
-      // nulls last so untriaged issues (no due date yet) don't sort above
-      // ones with real, actionable due dates.
+      include: {
+        assignedPic: {
+          select: { name: true },
+        },
+        locationNode: {
+          select: {
+            id: true,
+            tier: true,
+            name: true,
+          },
+        },
+      },
       orderBy: { dueDate: { sort: "asc", nulls: "last" } },
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
