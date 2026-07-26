@@ -343,10 +343,21 @@ export async function getIssueTrends(projectIds: string[], weeks = 8) {
 
   for (const issue of issues) {
     const createdIndex = bucketIndexFor(issue.createdAt);
-    if (createdIndex !== null) buckets[createdIndex].created += 1;
+    if (createdIndex !== null) {
+      const bucket = buckets[createdIndex];
+      if (bucket) {
+        bucket.created += 1;
+      }
+    }
+
     if (issue.closedAt) {
       const closedIndex = bucketIndexFor(issue.closedAt);
-      if (closedIndex !== null) buckets[closedIndex].closed += 1;
+      if (closedIndex !== null) {
+        const bucket = buckets[closedIndex];
+        if (bucket) {
+          bucket.closed += 1;
+        }
+      }
     }
   }
 

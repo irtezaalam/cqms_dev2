@@ -303,18 +303,18 @@ export async function cloneLocationSubtree(input: CloneLocationSubtreeInput) {
 
   const result = await prisma.$transaction(async (tx) => {
     const targetNodeIds: string[] = [...existingTargetIds];
-
+	const newTargetNames = data.newTargetNames ?? [];
     // New siblings are created under the SAME parent as source — the
     // natural reading of "more floors in the same tower" — at the same
     // tier as source.
-    for (const name of data.newTargetNames) {
+    for (const name of newTargetNames) {
       const newSibling = await tx.locationNode.create({
         data: { projectId: data.projectId, tier: source.tier, name, parentId: source.parentId },
       });
       targetNodeIds.push(newSibling.id);
     }
 
-    let nodesCreated = data.newTargetNames.length;
+    let nodesCreated = newTargetNames.length;
     for (const targetId of targetNodeIds) {
       nodesCreated += await cloneChildrenInto(tx, source.id, targetId, data.projectId);
     }

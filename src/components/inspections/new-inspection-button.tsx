@@ -26,11 +26,13 @@ export function NewInspectionButton({ projects }: { projects: ProjectOption[] })
   const router = useRouter();
   const [selected, setSelected] = useState(projects[0]?.id ?? "");
 
-  if (projects.length === 0) return null;
+  const firstProject = projects[0];
+
+  if (!firstProject) return null;
 
   if (projects.length === 1) {
     return (
-      <Link href={`/projects/${projects[0].id}/inspections/new`}>
+      <Link href={`/projects/${firstProject.id}/inspections/new`}>
         <Button size="sm">New inspection</Button>
       </Link>
     );

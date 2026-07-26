@@ -64,9 +64,12 @@ export function LocationTreeManager({
       </Card>
 
       {[1, 2, 3, 4].map((tier) => {
-        const tierLabel = tierLabelByLevel[tier - 1];
-        const tierNodes = byTier[tier] ?? [];
-        const moveOptions = tier > 1 ? activeParentOptions(tier) : undefined;
+		  const tierLabel = tierLabelByLevel[tier - 1];
+
+		  if (!tierLabel) return null;
+
+		  const tierNodes = byTier[tier] ?? [];
+		  const moveOptions = tier > 1 ? activeParentOptions(tier) : undefined;
 
         return (
           <Card key={tier}>

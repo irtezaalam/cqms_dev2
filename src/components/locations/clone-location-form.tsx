@@ -57,6 +57,7 @@ export function CloneLocationForm({
   const [isPending, startTransition] = useTransition();
 
   const source = nodes.find((n) => n.id === sourceId);
+  const tierLabel = source ? tierLabelByLevel[source.tier - 1] : undefined;
 
   // Existing candidates: same tier as source, not the source itself,
   // active, and currently empty — exactly what the server would accept.
@@ -113,8 +114,8 @@ export function CloneLocationForm({
       </p>
     );
   }
-
-  return (
+  
+    return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
         <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
@@ -135,15 +136,15 @@ export function CloneLocationForm({
         </Select>
       </div>
 
-      {source && (
+      {source && tierLabel && (
         <>
           <div>
             <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
-              Apply to existing {tierLabelByLevel[source.tier - 1].toLowerCase()}s (empty ones only)
+              Apply to existing {tierLabel.toLowerCase()}s (empty ones only)
             </label>
             {existingTargetCandidates.length === 0 ? (
               <p className="text-xs text-charcoal-500 dark:text-concrete-200/60">
-                No other empty {tierLabelByLevel[source.tier - 1].toLowerCase()}s to apply this to yet — you can
+                No other empty {tierLabel.toLowerCase()}s to apply this to yet — you can
                 still create new ones below.
               </p>
             ) : (
@@ -164,7 +165,7 @@ export function CloneLocationForm({
 
           <div>
             <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
-              Or create new {tierLabelByLevel[source.tier - 1].toLowerCase()}s with this layout (one name per line)
+              Or create new {tierLabel.toLowerCase()}s with this layout (one name per line)
             </label>
             <Textarea
               value={newNamesText}
@@ -179,6 +180,7 @@ export function CloneLocationForm({
 
           {error && <p className="text-sm text-site-red">{error}</p>}
           {success && !error && <p className="text-sm text-site-green">{success}</p>}
+
           <Button type="submit" size="sm" disabled={isPending || !canSubmit}>
             {isPending ? "Cloning…" : "Clone layout"}
           </Button>
