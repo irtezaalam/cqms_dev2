@@ -148,7 +148,12 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ is
         </CardBody>
       </Card>
 
-      {canSubmitCorrectiveAction && <CorrectiveActionForm issueId={issue.id} />}
+{canSubmitCorrectiveAction && (
+  <CorrectiveActionForm
+    issueId={issue.id}
+    projectId={issue.projectId}
+  />
+)}
 
       <Card>
         <CardHeader>
@@ -164,7 +169,11 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ is
           <h3 className="font-medium">Discussion</h3>
         </CardHeader>
         <CardBody>
-          <CommentThread issueId={issue.id} comments={issue.comments} />
+          <CommentThread
+            issueId={issue.id}
+            projectId={issue.projectId}
+            comments={issue.comments}
+          />
         </CardBody>
       </Card>
 

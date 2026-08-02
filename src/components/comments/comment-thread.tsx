@@ -23,7 +23,7 @@ export interface CommentData {
  * action and schema already supported attachments, but nothing in the UI
  * let someone actually attach a photo. Reusing CameraCapture here too.
  */
-export function CommentThread({ issueId, comments }: { issueId: string; comments: CommentData[] }) {
+export function CommentThread({ issueId, projectId, comments }: { issueId: string; projectId: string; comments: CommentData[] }) {
   const [body, setBody] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +77,7 @@ export function CommentThread({ issueId, comments }: { issueId: string; comments
           placeholder="Add a comment…"
           rows={3}
         />
-        <CameraCapture value={photos} onChange={setPhotos} max={5} />
+        <CameraCapture projectId={projectId} category="comments" value={photos} onChange={setPhotos} max={5} />
         {error && <p className="text-sm text-site-red">{error}</p>}
         <Button type="submit" disabled={isPending || !body.trim()} size="sm">
           {isPending ? "Posting…" : "Post comment"}

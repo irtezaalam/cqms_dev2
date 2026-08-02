@@ -1,26 +1,17 @@
 import { z } from "zod";
 
 /**
+ * Validates either an absolute URL (Vercel Blob / S3) or a relative path (Local fs).
+ */
+const photoUrlSchema = z.string().refine(
+  (val) => val.startsWith("/") || val.startsWith("http://") || val.startsWith("https://"),
+  { message: "Must be a valid URL or relative upload path." }
+);
+
+/**
  * Unified "log a finding, optionally as an issue" schema, replacing what
  * used to be two separate steps (createFindingSchema then, on a different
  * page, createIssueSchema).
- *
- * severity/assignedPicId/dueDate are deliberately OPTIONAL even when
- * type === "ISSUE" — a QC walking a site doesn't always know the right
- * PIC yet, and due dates usually follow a company SLA the QC shouldn't be
- * inventing on the spot mid-walk. An issue can be captured with just a
- * description, category, and photos; triageIssue() (src/actions/issues.ts)
- * fills in the rest later. Only category stays required-for-issue, since
- * that's something a QC always knows immediately — they're looking right
- * at whatever it is.
- *
- * locationNodeId is optional AT THE SCHEMA LEVEL even for Issues — the
- * real "must reach at least Tier N for this work type" rule can't be
- * checked here, since it depends on a database lookup of the parent
- * Inspection's workType, which a static zod schema has no access to.
- * That check happens in logFinding() itself via
- * assertLocationMeetsMinimumTier() (src/lib/location-tree.ts). This
- * schema only validates the shape (a real node id if provided).
  */
 export const logFindingSchema = z
   .object({
@@ -31,7 +22,8 @@ export const logFindingSchema = z
     locationNodeId: z.string().cuid().optional(),
     // Tier 5 — always optional, for both work types.
     locationDetail: z.string().trim().max(200).optional(),
-    photoUrls: z.array(z.string().url()).max(20).default([]),
+    // 🎯 Replaced z.string().url() with photoUrlSchema
+    photoUrls: z.array(photoUrlSchema).max(20).default([]),
     // Issue-only field that stays required — see comment above.
     severity: z.enum(["CRITICAL", "MAJOR", "MINOR"]).optional(),
     assignedPicId: z.string().cuid().optional(),

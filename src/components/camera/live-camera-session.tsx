@@ -4,31 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { X, Camera, RotateCcw, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-/**
- * "For a hairline crack I want a wide shot AND a close-up... I have to
- * tap 'Take photo' again, round-trip to the camera app again. Two photos
- * = two separate camera launches."
- *
- * The standard <input type="file" capture="environment" multiple> launches
- * the OS's native camera app and returns to the page after every single
- * shot — that round trip is a real platform limitation (especially on
- * iOS Safari), not something fixable by changing attributes on that input.
- * The actual fix is to never leave the page: open the device camera
- * in-page via getUserMedia, show a live preview, and let the QC tap the
- * shutter repeatedly, building up a filmstrip, before tapping "Done" once.
- *
- * Falls back gracefully — see CameraCapture, which only renders this when
- * getUserMedia is actually available; everywhere else (older browsers,
- * non-HTTPS contexts, permission denied) keeps using the native file
- * input instead of breaking entirely.
- */
+interface LiveCameraSessionProps {
+  onCapture: (dataUrls: string[]) => void;
+  onClose: () => void;
+  onError?: (err: Error) => void;
+}
+
 export function LiveCameraSession({
   onCapture,
   onClose,
-}: {
-  onCapture: (dataUrls: string[]) => void;
-  onClose: () => void;
-}) {
+  onError,
+}: LiveCameraSessionProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [shots, setShots] = useState<string[]>([]);
@@ -45,9 +31,6 @@ export function LiveCameraSession({
           audio: false,
         });
         if (cancelled) {
-          // Component unmounted while the permission prompt was open —
-          // stop immediately so the camera light doesn't stay on for a
-          // session nothing is using anymore.
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
@@ -57,34 +40,50 @@ export function LiveCameraSession({
           await videoRef.current.play();
         }
         setIsReady(true);
-      } catch {
+      } catch (err: any) {
+        const errObj = err instanceof Error ? err : new Error("Camera access failed");
         setError("Could not access the camera. Check permissions, or use \"Choose photo\" instead.");
+        onError?.(errObj);
       }
     }
 
     start();
 
-    // Cleanup runs on every unmount path — closing normally, navigating
-    // away, or an error before the user ever taps "Done". Without this,
-    // the camera stays active (the device's camera-in-use indicator stays
-    // lit) until the whole page unloads.
     return () => {
       cancelled = true;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, []);
+  }, [onError]);
 
   function takeShot() {
     const video = videoRef.current;
     if (!video || video.videoWidth === 0) return;
+
+    // Scale canvas to max 1920x1080 bounds at capture time to save browser memory
+    const MAX_WIDTH = 1920;
+    const MAX_HEIGHT = 1080;
+    let width = video.videoWidth;
+    let height = video.videoHeight;
+
+    if (width > MAX_WIDTH || height > MAX_HEIGHT) {
+      const ratio = Math.min(MAX_WIDTH / width, MAX_HEIGHT / height);
+      width = Math.round(width * ratio);
+      height = Math.round(height * ratio);
+    }
+
     const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
+    canvas.width = width;
+    canvas.height = height;
+
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    setShots((prev) => [...prev, canvas.toDataURL("image/jpeg", 0.85)]);
+
+    ctx.drawImage(video, 0, 0, width, height);
+
+    // Quality 0.8 keeps frame size crisp while keeping total memory minimal
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+    setShots((prev) => [...prev, dataUrl]);
   }
 
   function removeShot(index: number) {
@@ -107,7 +106,9 @@ export function LiveCameraSession({
         >
           <X className="h-5 w-5" />
         </button>
-        <p className="text-sm font-medium text-white">{shots.length} photo{shots.length === 1 ? "" : "s"}</p>
+        <p className="text-sm font-medium text-white">
+          {shots.length} photo{shots.length === 1 ? "" : "s"}
+        </p>
         <div className="w-9" />
       </div>
 
