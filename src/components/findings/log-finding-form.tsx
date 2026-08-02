@@ -274,7 +274,12 @@ export function LogFindingForm({
         </div>
       )}
 
-      <CameraCapture value={photos} onChange={(urls) => set(setPhotos, urls)} />
+      <CameraCapture
+        projectId={projectId}
+        category={category.trim() ? category.toLowerCase().replace(/\s+/g, "-") : "findings"}
+        value={photos}
+        onChange={(urls) => set(setPhotos, urls)}
+      />
 
       {error && <p className="text-sm text-site-red">{error}</p>}
       {lastLogged && !error && <p className="text-sm text-site-green">{lastLogged}</p>}
