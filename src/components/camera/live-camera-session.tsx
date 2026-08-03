@@ -40,7 +40,7 @@ export function LiveCameraSession({
           await videoRef.current.play();
         }
         setIsReady(true);
-      } catch (err: any) {
+      } catch (err) {
         const errObj = err instanceof Error ? err : new Error("Camera access failed");
         setError("Could not access the camera. Check permissions, or use \"Choose photo\" instead.");
         onError?.(errObj);
@@ -118,7 +118,7 @@ export function LiveCameraSession({
             {error}
           </div>
         ) : (
-          // eslint-disable-next-line jsx-a11y/media-has-caption
+
           <video ref={videoRef} playsInline muted className="h-full w-full object-contain" />
         )}
       </div>

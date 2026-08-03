@@ -51,7 +51,7 @@ export async function compressImage(
 }
 
 async function loadImage(file: Blob | File): Promise<HTMLImageElement> {
-  let targetFile: Blob | File = file;
+  let targetFile: Blob = file;
 
   // 1. Detect HEIC/HEIF files (common on iOS)
   const isHeic =
@@ -83,20 +83,25 @@ async function loadImage(file: Blob | File): Promise<HTMLImageElement> {
   }
 
   // 2. Load into standard HTMLImageElement
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const url = URL.createObjectURL(targetFile);
+ return new Promise((resolve, reject) => {
+  const img = new Image();
+  const url = URL.createObjectURL(targetFile);
 
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(img);
-    };
-    img.onerror = (err) => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Invalid image file or unsupported format.'));
-    };
-    img.src = url;
-  });
+  const cleanup = () => URL.revokeObjectURL(url);
+
+  img.onload = () => {
+    cleanup();
+    resolve(img);
+  };
+
+  img.onerror = (err) => {
+    cleanup();
+    console.error("Image loading failed:", err);
+    reject(new Error("Invalid image file or unsupported format."));
+  };
+
+  img.src = url;
+});
 }
 
 function canvasToOutput(

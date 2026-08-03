@@ -104,6 +104,16 @@ rough edges. In priority order:
    navigate straight to `/dashboard/management` (or `/qc`, `/pic`)
    regardless of their role. Each now redirects back to `/dashboard` if
    the signed-in role doesn't match.
+9. **`CameraCapture` props broke shared consumers.** Requiring `projectId` and `category` as
+   mandatory props broke `<CameraCapture />` calls in `comment-thread.tsx` and
+   `corrective-action-form.tsx`. Marked both props as optional with safe fallbacks
+   (`"general"` / `"uncategorized"`), allowing custom pathing in `LogFindingForm` without
+   breaking simple photo uploads elsewhere.
+10. **File-naming pipeline used internal DB CUIDs.** Image paths were using database CUIDs
+   (`cmrrc...`) and observation types (`muo`) instead of human-readable project codes (`GVT`) and
+   observation categories (`Waterproofing`). Refactored prop pipeline to pass `projectCode`
+   separately from `projectId`, preserving Prisma database integrity while fixing local storage
+   and path formatting (`/uploads/GVT/waterproofing/GVT_waterproofing_...jpg`).
 
 ## Fixed in this round
 
@@ -652,14 +662,6 @@ coding rules" (incremental building, scoped changes):
   resolution story for when the same issue was triaged by someone else
   while the QC was offline. Meaningfully bigger than anything else in
   this list.
-- **Evidence photos aren't compressed before upload.** They're read into
-  base64 client-side as-is (see "Evidence storage" above); a full-res
-  phone photo can exceed the 10MB server-action body limit on its own.
-  `LiveCameraSession`'s canvas-captured frames are already JPEG-encoded
-  at a reasonable quality (0.85), but neither path actually resizes the
-  image — needs a resize step before `fileToDataUrl()`
-  (`src/components/camera/camera-capture.tsx`) and before
-  `canvas.toDataURL()` (`src/components/camera/live-camera-session.tsx`).
 - **Notification bell only supports "mark all as read."** Opening the
   bell marks everything read at once; there's no per-notification
   dismiss or a persistent notification history/archive view — once
