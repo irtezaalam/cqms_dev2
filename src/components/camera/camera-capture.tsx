@@ -5,14 +5,15 @@ import { Camera, ImagePlus, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PhotoGallery } from "@/components/photo-gallery/photo-gallery";
 import { LiveCameraSession } from "@/components/camera/live-camera-session";
+import { ImageEditorModal } from "@/components/image-editor/ImageEditorModal";
 import { compressImage } from "@/lib/image-comp-utility";
 
 interface CameraCaptureProps {
   value: string[];
   onChange: (urls: string[]) => void;
   max?: number;
-  projectId: string; // e.g., "GVT"
-  category: string;  // e.g., "findings", "corrective-actions"
+  projectId: string;
+  category: string;
 }
 
 export function CameraCapture({
@@ -24,10 +25,16 @@ export function CameraCapture({
 }: CameraCaptureProps) {
   const libraryInputRef = useRef<HTMLInputElement>(null);
   const fallbackCameraInputRef = useRef<HTMLInputElement>(null);
+
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [liveSessionOpen, setLiveSessionOpen] = useState(false);
   const [liveCameraSupported, setLiveCameraSupported] = useState(false);
+
+  // Queue state for multi-photo editing workflow
+  const [editQueue, setEditQueue] = useState<Blob[]>([]);
+  const [currentEditIndex, setCurrentEditIndex] = useState<number | null>(null);
+  const [processedBlobs, setProcessedBlobs] = useState<Blob[]>([]);
 
   useEffect(() => {
     setLiveCameraSupported(
@@ -37,7 +44,7 @@ export function CameraCapture({
     );
   }, []);
 
-  // Upload compressed Blob directly to /api/upload
+  // Upload compressed Blob directly to server
   async function uploadBlob(blob: Blob): Promise<string> {
     const formData = new FormData();
     formData.append("file", blob, "captured.jpg");
@@ -57,19 +64,84 @@ export function CameraCapture({
     return data.url;
   }
 
-  async function handleFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
+  // Stage selected photos into the editing queue
+  async function stageFilesForEditing(rawSources: (File | Blob)[]) {
+    if (!rawSources || rawSources.length === 0) return;
     setBusy(true);
     setErrorMessage(null);
 
     try {
-      const remaining = Math.max(0, max - value.length);
-      const selected = Array.from(files).slice(0, remaining);
+      const remainingSlots = Math.max(0, max - value.length);
+      const selectedSources = rawSources.slice(0, remainingSlots);
 
-      // 1. Compress raw client-side file
+      // Pre-process HEIC / oversized images to standardized Blobs before opening editor
+      const preparedBlobs = await Promise.all(
+        selectedSources.map(async (src) => {
+          const res = await compressImage(src, {
+            maxWidth: 2560,
+            maxHeight: 1440,
+            quality: 0.9,
+            type: "image/jpeg",
+          });
+          return res.blob;
+        })
+      );
+
+      setEditQueue(preparedBlobs);
+      setProcessedBlobs([]);
+      setCurrentEditIndex(0); // Start editing first photo in queue
+    } catch (error: any) {
+      console.error("Error staging images for editor:", error);
+      setErrorMessage(
+        error?.message || "Failed to load selected photo(s) into editor."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Called when the user clicks "Save" inside ImageEditorModal
+  async function handleEditorSave(editedBlob: Blob) {
+    if (currentEditIndex === null) return;
+
+    const updatedProcessed = [...processedBlobs, editedBlob];
+    setProcessedBlobs(updatedProcessed);
+
+    const nextIndex = currentEditIndex + 1;
+
+    if (nextIndex < editQueue.length) {
+      // Advance to next photo in queue
+      setCurrentEditIndex(nextIndex);
+    } else {
+      // Queue finished -> close editor and upload all edited photos
+      setCurrentEditIndex(null);
+      setEditQueue([]);
+      await uploadProcessedBatch(updatedProcessed);
+    }
+  }
+
+  // Called if user cancels the editor modal mid-queue
+  async function handleEditorCancel() {
+    setCurrentEditIndex(null);
+    setEditQueue([]);
+
+    // Option: Upload any photos that were already saved before cancelling
+    if (processedBlobs.length > 0) {
+      await uploadProcessedBatch(processedBlobs);
+    } else {
+      setProcessedBlobs([]);
+    }
+  }
+
+  // Final stage: Compress edited outputs to web size and push to backend
+  async function uploadProcessedBatch(blobs: Blob[]) {
+    setBusy(true);
+    setErrorMessage(null);
+
+    try {
       const compressedResults = await Promise.all(
-        selected.map((file) =>
-          compressImage(file, {
+        blobs.map((blob) =>
+          compressImage(blob, {
             maxWidth: 1920,
             maxHeight: 1080,
             quality: 0.8,
@@ -78,58 +150,18 @@ export function CameraCapture({
         )
       );
 
-      // 2. Upload compressed blobs to server
       const uploadedUrls = await Promise.all(
         compressedResults.map((result) => uploadBlob(result.blob))
       );
 
       onChange([...value, ...uploadedUrls]);
     } catch (error: any) {
-      console.error("Image processing error:", error);
-      setErrorMessage(
-        error?.message || "Failed to process selected image(s). Please try again."
-      );
+      console.error("Batch upload error:", error);
+      setErrorMessage("Failed to upload edited photo(s). Please try again.");
     } finally {
       setBusy(false);
+      setProcessedBlobs([]);
     }
-  }
-
-  function handleLiveCapture(dataUrls: string[]) {
-    (async () => {
-      setBusy(true);
-      setErrorMessage(null);
-
-      try {
-        const remaining = Math.max(0, max - value.length);
-        const selectedUrls = dataUrls.slice(0, remaining);
-
-        // 1. Compress live frame URLs into Blobs
-        const compressedResults = await Promise.all(
-          selectedUrls.map(async (url) => {
-            const res = await fetch(url);
-            const blob = await res.blob();
-            return compressImage(blob, {
-              maxWidth: 1920,
-              maxHeight: 1080,
-              quality: 0.8,
-              type: "image/jpeg",
-            });
-          })
-        );
-
-        // 2. Upload compressed Blobs to endpoint
-        const uploadedUrls = await Promise.all(
-          compressedResults.map((result) => uploadBlob(result.blob))
-        );
-
-        onChange([...value, ...uploadedUrls]);
-      } catch (error: any) {
-        console.error("Failed to process live camera frame:", error);
-        setErrorMessage("Error capturing photo from live camera session.");
-      } finally {
-        setBusy(false);
-      }
-    })();
   }
 
   return (
@@ -142,6 +174,7 @@ export function CameraCapture({
       )}
 
       <div className="flex gap-2">
+        {/* File gallery picker */}
         <input
           ref={libraryInputRef}
           type="file"
@@ -149,10 +182,14 @@ export function CameraCapture({
           multiple
           className="hidden"
           onChange={(e) => {
-            handleFiles(e.target.files);
+            if (e.target.files) {
+              stageFilesForEditing(Array.from(e.target.files));
+            }
             e.target.value = "";
           }}
         />
+
+        {/* Fallback browser camera capture */}
         <input
           ref={fallbackCameraInputRef}
           type="file"
@@ -161,7 +198,9 @@ export function CameraCapture({
           multiple
           className="hidden"
           onChange={(e) => {
-            handleFiles(e.target.files);
+            if (e.target.files) {
+              stageFilesForEditing(Array.from(e.target.files));
+            }
             e.target.value = "";
           }}
         />
@@ -179,8 +218,14 @@ export function CameraCapture({
             }
           }}
         >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} Take photo
+          {busy ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Camera className="h-4 w-4" />
+          )}{" "}
+          Take photo
         </Button>
+
         <Button
           type="button"
           variant="outline"
@@ -199,11 +244,27 @@ export function CameraCapture({
         onRemove={(i) => onChange(value.filter((_, idx) => idx !== i))}
       />
 
+      {/* Live Stream Camera Session Modal */}
       {liveSessionOpen && (
         <LiveCameraSession
-          onCapture={handleLiveCapture}
+          onCapture={(blobs) => {
+            setLiveSessionOpen(false);
+            stageFilesForEditing(blobs);
+          }}
           onClose={() => setLiveSessionOpen(false)}
         />
+      )}
+
+      {/* Embedded Image Editor Modal Queue */}
+      {currentEditIndex !== null && editQueue[currentEditIndex] && (
+          <ImageEditorModal
+            imageSource={editQueue[currentEditIndex]}
+            filename={`photo-${currentEditIndex + 1}.jpg`}
+            onSave={async (editedFile: File) => {
+              await handleEditorSave(editedFile);
+            }}
+            onCancel={handleEditorCancel}
+          />
       )}
     </div>
   );
