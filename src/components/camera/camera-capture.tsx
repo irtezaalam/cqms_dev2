@@ -11,16 +11,8 @@ interface CameraCaptureProps {
   value: string[];
   onChange: (urls: string[]) => void;
   max?: number;
-  projectId: string;
-  category: string;
-}
-
-function getErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return fallback;
+  projectId: string; // e.g., "GVT"
+  category: string;  // e.g., "findings", "corrective-actions"
 }
 
 export function CameraCapture({
@@ -32,7 +24,6 @@ export function CameraCapture({
 }: CameraCaptureProps) {
   const libraryInputRef = useRef<HTMLInputElement>(null);
   const fallbackCameraInputRef = useRef<HTMLInputElement>(null);
-
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [liveSessionOpen, setLiveSessionOpen] = useState(false);
@@ -46,9 +37,9 @@ export function CameraCapture({
     );
   }, []);
 
+  // Upload compressed Blob directly to /api/upload
   async function uploadBlob(blob: Blob): Promise<string> {
     const formData = new FormData();
-
     formData.append("file", blob, "captured.jpg");
     formData.append("projectId", projectId);
     formData.append("category", category);
@@ -62,22 +53,20 @@ export function CameraCapture({
       throw new Error("Failed to upload photo to server.");
     }
 
-    const data: { url: string } = await res.json();
-
+    const data = await res.json();
     return data.url;
   }
 
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
-
     setBusy(true);
     setErrorMessage(null);
 
     try {
       const remaining = Math.max(0, max - value.length);
-
       const selected = Array.from(files).slice(0, remaining);
 
+      // 1. Compress raw client-side file
       const compressedResults = await Promise.all(
         selected.map((file) =>
           compressImage(file, {
@@ -89,70 +78,58 @@ export function CameraCapture({
         )
       );
 
+      // 2. Upload compressed blobs to server
       const uploadedUrls = await Promise.all(
         compressedResults.map((result) => uploadBlob(result.blob))
       );
 
       onChange([...value, ...uploadedUrls]);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Image processing error:", error);
-
       setErrorMessage(
-        getErrorMessage(
-          error,
-          "Failed to process selected image(s). Please try again."
-        )
+        error?.message || "Failed to process selected image(s). Please try again."
       );
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleLiveCapture(dataUrls: string[]) {
-    setBusy(true);
-    setErrorMessage(null);
+  function handleLiveCapture(dataUrls: string[]) {
+    (async () => {
+      setBusy(true);
+      setErrorMessage(null);
 
-    try {
-      const remaining = Math.max(0, max - value.length);
+      try {
+        const remaining = Math.max(0, max - value.length);
+        const selectedUrls = dataUrls.slice(0, remaining);
 
-      const selectedUrls = dataUrls.slice(0, remaining);
+        // 1. Compress live frame URLs into Blobs
+        const compressedResults = await Promise.all(
+          selectedUrls.map(async (url) => {
+            const res = await fetch(url);
+            const blob = await res.blob();
+            return compressImage(blob, {
+              maxWidth: 1920,
+              maxHeight: 1080,
+              quality: 0.8,
+              type: "image/jpeg",
+            });
+          })
+        );
 
-      const compressedResults = await Promise.all(
-        selectedUrls.map(async (url) => {
-          const res = await fetch(url);
+        // 2. Upload compressed Blobs to endpoint
+        const uploadedUrls = await Promise.all(
+          compressedResults.map((result) => uploadBlob(result.blob))
+        );
 
-          if (!res.ok) {
-            throw new Error("Failed to read captured image.");
-          }
-
-          const blob = await res.blob();
-
-          return compressImage(blob, {
-            maxWidth: 1920,
-            maxHeight: 1080,
-            quality: 0.8,
-            type: "image/jpeg",
-          });
-        })
-      );
-
-      const uploadedUrls = await Promise.all(
-        compressedResults.map((result) => uploadBlob(result.blob))
-      );
-
-      onChange([...value, ...uploadedUrls]);
-    } catch (error) {
-      console.error("Failed to process live camera frame:", error);
-
-      setErrorMessage(
-        getErrorMessage(
-          error,
-          "Error capturing photo from live camera session."
-        )
-      );
-    } finally {
-      setBusy(false);
-    }
+        onChange([...value, ...uploadedUrls]);
+      } catch (error: any) {
+        console.error("Failed to process live camera frame:", error);
+        setErrorMessage("Error capturing photo from live camera session.");
+      } finally {
+        setBusy(false);
+      }
+    })();
   }
 
   return (
@@ -176,7 +153,6 @@ export function CameraCapture({
             e.target.value = "";
           }}
         />
-
         <input
           ref={fallbackCameraInputRef}
           type="file"
@@ -196,7 +172,6 @@ export function CameraCapture({
           disabled={busy}
           onClick={() => {
             setErrorMessage(null);
-
             if (liveCameraSupported) {
               setLiveSessionOpen(true);
             } else {
@@ -204,15 +179,8 @@ export function CameraCapture({
             }
           }}
         >
-          {busy ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Camera className="h-4 w-4" />
-          )}
-
-          Take photo
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} Take photo
         </Button>
-
         <Button
           type="button"
           variant="outline"
@@ -222,16 +190,13 @@ export function CameraCapture({
             libraryInputRef.current?.click();
           }}
         >
-          <ImagePlus className="h-4 w-4" />
-          Choose photo
+          <ImagePlus className="h-4 w-4" /> Choose photo
         </Button>
       </div>
 
       <PhotoGallery
         urls={value}
-        onRemove={(i) =>
-          onChange(value.filter((_, idx) => idx !== i))
-        }
+        onRemove={(i) => onChange(value.filter((_, idx) => idx !== i))}
       />
 
       {liveSessionOpen && (
