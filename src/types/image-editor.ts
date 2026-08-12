@@ -1,4 +1,4 @@
-import type { Canvas as FabricCanvas, FabricObject } from 'fabric';
+import type { Canvas as FabricCanvas } from 'fabric';
 
 export type ToolType =
   | 'select'

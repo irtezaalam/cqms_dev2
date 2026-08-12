@@ -90,10 +90,10 @@ export function CameraCapture({
       setEditQueue(preparedBlobs);
       setProcessedBlobs([]);
       setCurrentEditIndex(0); // Start editing first photo in queue
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error staging images for editor:", error);
       setErrorMessage(
-        error?.message || "Failed to load selected photo(s) into editor."
+        error instanceof Error ? error.message : "Failed to load selected photo(s) into editor."
       );
     } finally {
       setBusy(false);
@@ -155,7 +155,7 @@ export function CameraCapture({
       );
 
       onChange([...value, ...uploadedUrls]);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Batch upload error:", error);
       setErrorMessage("Failed to upload edited photo(s). Please try again.");
     } finally {
