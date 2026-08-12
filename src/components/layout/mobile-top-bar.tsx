@@ -5,11 +5,9 @@ import { NotificationBell, type NotificationItem } from "@/components/layout/not
 import { Logo } from "@/components/layout/logo";
 
 export function MobileTopBar({
-  userName,
   notificationCount,
   notifications,
 }: {
-  userName: string;
   notificationCount: number;
   notifications: NotificationItem[];
 }) {

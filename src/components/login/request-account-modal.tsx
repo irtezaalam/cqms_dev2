@@ -23,6 +23,7 @@ export function RequestAccountForm({ onClose }: { onClose?: () => void }) {
       setError(res.error);
     } else {
       setSubmitted(true);
+      onClose?.();
     }
   }
 

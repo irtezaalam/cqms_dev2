@@ -96,11 +96,11 @@ export function minimumRequiredTier(workType: InspectionWorkType): number {
 export class LocationTierTooShallowError extends Error {
   constructor(workType: InspectionWorkType, selectedTier: number) {
     const required = minimumRequiredTier(workType);
+
     super(
-      workType === "FINISHING"
-        ? `Finishing-works issues require all four location tiers to be selected (only reached Tier ${selectedTier}).`
-        : `Structural-works issues require at least Tier 1 and Tier 2 to be selected (only reached Tier ${selectedTier}).`
+      `${workType} issues require at least Tier ${required} to be selected (only reached Tier ${selectedTier}).`
     );
+
     this.name = "LocationTierTooShallowError";
   }
 }

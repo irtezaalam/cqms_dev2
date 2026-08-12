@@ -28,7 +28,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       />
       <div className="flex-1 pb-20 md:pb-0">
         <MobileTopBar
-          userName={userName}
           notificationCount={notificationCount}
           notifications={notifications}
         />

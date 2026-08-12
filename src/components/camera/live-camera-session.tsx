@@ -4,8 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { X, Camera, RotateCcw, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+interface LiveShot {
+  blob: Blob;
+  previewUrl: string;
+}
+
 interface LiveCameraSessionProps {
-  onCapture: (dataUrls: string[]) => void;
+  onCapture: (blobs: Blob[]) => void;
   onClose: () => void;
   onError?: (err: Error) => void;
 }
@@ -17,7 +22,7 @@ export function LiveCameraSession({
 }: LiveCameraSessionProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const [shots, setShots] = useState<string[]>([]);
+  const [shots, setShots] = useState<LiveShot[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isReady, setIsReady] = useState(false);
 
@@ -40,9 +45,9 @@ export function LiveCameraSession({
           await videoRef.current.play();
         }
         setIsReady(true);
-      } catch (err: any) {
+      } catch (err) {
         const errObj = err instanceof Error ? err : new Error("Camera access failed");
-        setError("Could not access the camera. Check permissions, or use \"Choose photo\" instead.");
+        setError("Could not access camera. Check permissions or select photos from gallery.");
         onError?.(errObj);
       }
     }
@@ -56,11 +61,17 @@ export function LiveCameraSession({
     };
   }, [onError]);
 
+  // Cleanup Preview URLs on unmount
+  useEffect(() => {
+    return () => {
+      shots.forEach((shot) => URL.revokeObjectURL(shot.previewUrl));
+    };
+  }, [shots]);
+
   function takeShot() {
     const video = videoRef.current;
     if (!video || video.videoWidth === 0) return;
 
-    // Scale canvas to max 1920x1080 bounds at capture time to save browser memory
     const MAX_WIDTH = 1920;
     const MAX_HEIGHT = 1080;
     let width = video.videoWidth;
@@ -81,17 +92,29 @@ export function LiveCameraSession({
 
     ctx.drawImage(video, 0, 0, width, height);
 
-    // Quality 0.8 keeps frame size crisp while keeping total memory minimal
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.8);
-    setShots((prev) => [...prev, dataUrl]);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const previewUrl = URL.createObjectURL(blob);
+        setShots((prev) => [...prev, { blob, previewUrl }]);
+      },
+      "image/jpeg",
+      0.8
+    );
   }
 
   function removeShot(index: number) {
-    setShots((prev) => prev.filter((_, i) => i !== index));
+    setShots((prev) => {
+      const target = prev[index];
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== index);
+    });
   }
 
   function handleDone() {
-    if (shots.length > 0) onCapture(shots);
+    if (shots.length > 0) {
+      onCapture(shots.map((s) => s.blob));
+    }
     onClose();
   }
 
@@ -118,7 +141,6 @@ export function LiveCameraSession({
             {error}
           </div>
         ) : (
-          // eslint-disable-next-line jsx-a11y/media-has-caption
           <video ref={videoRef} playsInline muted className="h-full w-full object-contain" />
         )}
       </div>
@@ -128,7 +150,7 @@ export function LiveCameraSession({
           {shots.map((shot, i) => (
             <div key={i} className="relative h-16 w-16 flex-shrink-0 overflow-hidden rounded-sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={shot} alt={`Shot ${i + 1}`} className="h-full w-full object-cover" />
+              <img src={shot.previewUrl} alt={`Shot ${i + 1}`} className="h-full w-full object-cover" />
               <button
                 type="button"
                 onClick={() => removeShot(i)}
@@ -163,7 +185,10 @@ export function LiveCameraSession({
         </button>
         <button
           type="button"
-          onClick={() => setShots([])}
+          onClick={() => {
+            shots.forEach((s) => URL.revokeObjectURL(s.previewUrl));
+            setShots([]);
+          }}
           disabled={shots.length === 0}
           aria-label="Clear all shots"
           className="flex h-9 w-9 items-center justify-center rounded-full text-white/70 disabled:opacity-30"

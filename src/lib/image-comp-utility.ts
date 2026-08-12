@@ -6,8 +6,8 @@ export interface CompressOptions {
 }
 
 export interface CompressResult {
-  dataUrl: string;
   blob: Blob;
+  dataUrl?: string;
 }
 
 export async function compressImage(
@@ -21,39 +21,86 @@ export async function compressImage(
     type = 'image/jpeg',
   } = options;
 
-  let img: HTMLImageElement;
+  let canvas: HTMLCanvasElement;
 
   if (source instanceof HTMLCanvasElement) {
-    return canvasToOutput(source, maxWidth, maxHeight, quality, type);
-  } else if (source instanceof HTMLImageElement) {
-    img = source;
+    canvas = scaleCanvas(source, maxWidth, maxHeight);
   } else {
-    img = await loadImage(source);
+    let img: HTMLImageElement | ImageBitmap;
+    if (source instanceof HTMLImageElement) {
+      img = source;
+    } else {
+      img = await loadImageSource(source);
+    }
+
+    let width = img.width;
+    let height = img.height;
+
+    if (width > maxWidth || height > maxHeight) {
+      const ratio = Math.min(maxWidth / width, maxHeight / height);
+      width = Math.round(width * ratio);
+      height = Math.round(height * ratio);
+    }
+
+    canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Failed to get 2D canvas context');
+
+    ctx.drawImage(img, 0, 0, width, height);
+
+    // Clean up ImageBitmap if created dynamically
+    if ('close' in img && typeof img.close === 'function') {
+      img.close();
+    }
   }
 
-  let { width, height } = img;
-  if (width > maxWidth || height > maxHeight) {
-    const ratio = Math.min(maxWidth / width, maxHeight / height);
-    width = Math.round(width * ratio);
-    height = Math.round(height * ratio);
-  }
-
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Failed to get 2D canvas context');
-
-  ctx.drawImage(img, 0, 0, width, height);
-
-  return canvasToOutput(canvas, maxWidth, maxHeight, quality, type);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error('Failed to compress image into Blob.'));
+          return;
+        }
+        resolve({ blob });
+      },
+      type,
+      quality
+    );
+  });
 }
 
-async function loadImage(file: Blob | File): Promise<HTMLImageElement> {
-  let targetFile: Blob | File = file;
+function scaleCanvas(
+  sourceCanvas: HTMLCanvasElement,
+  maxWidth: number,
+  maxHeight: number
+): HTMLCanvasElement {
+  if (sourceCanvas.width <= maxWidth && sourceCanvas.height <= maxHeight) {
+    return sourceCanvas;
+  }
 
-  // 1. Detect HEIC/HEIF files (common on iOS)
+  const ratio = Math.min(maxWidth / sourceCanvas.width, maxHeight / sourceCanvas.height);
+  const scaledWidth = Math.round(sourceCanvas.width * ratio);
+  const scaledHeight = Math.round(sourceCanvas.height * ratio);
+
+  const scaledCanvas = document.createElement('canvas');
+  scaledCanvas.width = scaledWidth;
+  scaledCanvas.height = scaledHeight;
+
+  const ctx = scaledCanvas.getContext('2d');
+  if (ctx) {
+    ctx.drawImage(sourceCanvas, 0, 0, scaledWidth, scaledHeight);
+  }
+
+  return scaledCanvas;
+}
+
+async function loadImageSource(file: Blob | File): Promise<HTMLImageElement | ImageBitmap> {
+  let targetFile: Blob = file;
+
+  // Detect HEIC/HEIF files (iOS photo library)
   const isHeic =
     file.type === 'image/heic' ||
     file.type === 'image/heif' ||
@@ -61,7 +108,6 @@ async function loadImage(file: Blob | File): Promise<HTMLImageElement> {
 
   if (isHeic) {
     try {
-      // Dynamic import ensures heic2any only loads on client when a HEIC file is present
       const heic2any = (await import('heic2any')).default;
       const converted = await heic2any({
         blob: file,
@@ -70,71 +116,40 @@ async function loadImage(file: Blob | File): Promise<HTMLImageElement> {
       });
 
       const resultBlob = Array.isArray(converted) ? converted[0] : converted;
-
-      if (!resultBlob) {
-        throw new Error('HEIC conversion yielded no output.');
-      }
-
+      if (!resultBlob) throw new Error('HEIC conversion returned empty output.');
       targetFile = resultBlob;
     } catch (err) {
       console.error('HEIC conversion failed:', err);
-      throw new Error('Failed to convert iPhone HEIC image. Please upload a JPEG or PNG.');
+      throw new Error('Failed to convert iPhone HEIC photo. Please upload a JPEG or PNG.');
     }
   }
 
-  // 2. Load into standard HTMLImageElement
+  // Use createImageBitmap when supported to automatically preserve EXIF orientation
+  if (typeof createImageBitmap !== 'undefined') {
+    try {
+      return await createImageBitmap(targetFile, { imageOrientation: 'from-image' });
+    } catch {
+      // Fall back to Image element if createImageBitmap fails on specific formats
+    }
+  }
+
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(targetFile);
 
+    const cleanup = () => URL.revokeObjectURL(url);
+
     img.onload = () => {
-      URL.revokeObjectURL(url);
+      cleanup();
       resolve(img);
     };
+
     img.onerror = (err) => {
-      URL.revokeObjectURL(url);
+      cleanup();
+      console.error('Image loading failed:', err);
       reject(new Error('Invalid image file or unsupported format.'));
     };
+
     img.src = url;
-  });
-}
-
-function canvasToOutput(
-  canvas: HTMLCanvasElement,
-  maxWidth: number,
-  maxHeight: number,
-  quality: number,
-  type: string
-): Promise<CompressResult> {
-  let targetCanvas = canvas;
-
-  if (canvas.width > maxWidth || canvas.height > maxHeight) {
-    const ratio = Math.min(maxWidth / canvas.width, maxHeight / canvas.height);
-    const scaledWidth = Math.round(canvas.width * ratio);
-    const scaledHeight = Math.round(canvas.height * ratio);
-
-    targetCanvas = document.createElement('canvas');
-    targetCanvas.width = scaledWidth;
-    targetCanvas.height = scaledHeight;
-    const ctx = targetCanvas.getContext('2d');
-    if (ctx) {
-      ctx.drawImage(canvas, 0, 0, scaledWidth, scaledHeight);
-    }
-  }
-
-  const dataUrl = targetCanvas.toDataURL(type, quality);
-
-  return new Promise((resolve, reject) => {
-    targetCanvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error('Failed to create Blob from canvas'));
-          return;
-        }
-        resolve({ dataUrl, blob });
-      },
-      type,
-      quality
-    );
   });
 }

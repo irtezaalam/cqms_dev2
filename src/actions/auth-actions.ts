@@ -3,7 +3,11 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { sendPasswordResetEmail, sendAccountRequestAdminNotification } from "@/lib/mail";
+import {
+  sendPasswordResetEmail,
+  sendAccountRequestAdminNotification,
+} from "@/lib/mail";
+import { validatePassword } from "@/lib/validations/password";
 
 /**
  * Action: Request New Account (Mails Admin)
@@ -20,7 +24,7 @@ export async function requestAccountAction(formData: FormData) {
   try {
     await sendAccountRequestAdminNotification({ name, email, reason });
     return { success: true };
-  } catch (err) {
+  } catch {
     return { error: "Failed to submit request. Please try again later." };
   }
 }
@@ -31,9 +35,13 @@ export async function requestAccountAction(formData: FormData) {
 export async function forgotPasswordAction(formData: FormData) {
   const email = formData.get("email") as string;
 
-  if (!email) return { error: "Email address is required." };
+  if (!email) {
+    return { error: "Email address is required." };
+  }
 
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await prisma.user.findUnique({
+    where: { email },
+  });
 
   // For security, do not disclose if email exists or not
   if (!user || !user.isActive) {
@@ -46,7 +54,11 @@ export async function forgotPasswordAction(formData: FormData) {
 
   // Store token in database
   await prisma.passwordResetToken.create({
-    data: { email, token, expires },
+    data: {
+      email,
+      token,
+      expires,
+    },
   });
 
   // Send reset email
@@ -63,7 +75,19 @@ export async function resetPasswordAction(formData: FormData) {
   const newPassword = formData.get("password") as string;
 
   if (!token || !newPassword) {
-    return { error: "Missing token or password." };
+    return {
+      error: "Missing token or password.",
+    };
+  }
+
+  // Validate password strength on the server
+  // Client validation improves UX, but server validation protects the API
+  const passwordValidation = validatePassword(newPassword);
+
+  if (!passwordValidation) {
+    return {
+      error: passwordValidation,
+    };
   }
 
   const existingToken = await prisma.passwordResetToken.findUnique({
@@ -71,20 +95,32 @@ export async function resetPasswordAction(formData: FormData) {
   });
 
   if (!existingToken || new Date() > existingToken.expires) {
-    return { error: "Invalid or expired token. Please request a new link." };
+    return {
+      error: "Invalid or expired token. Please request a new link.",
+    };
   }
 
   const passwordHash = await bcrypt.hash(newPassword, 10);
 
   // Update password and delete token
-  await prisma.user.update({
-    where: { email: existingToken.email },
-    data: { passwordHash },
-  });
+  await prisma.$transaction([
+    prisma.user.update({
+      where: {
+        email: existingToken.email,
+      },
+      data: {
+        passwordHash,
+      },
+    }),
 
-  await prisma.passwordResetToken.delete({
-    where: { id: existingToken.id },
-  });
+    prisma.passwordResetToken.delete({
+      where: {
+        id: existingToken.id,
+      },
+    }),
+  ]);
 
-  return { success: true };
+  return {
+    success: true,
+  };
 }
