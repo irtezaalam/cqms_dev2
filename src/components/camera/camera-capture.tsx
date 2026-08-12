@@ -5,6 +5,7 @@ import { Camera, ImagePlus, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PhotoGallery } from "@/components/photo-gallery/photo-gallery";
 import { LiveCameraSession } from "@/components/camera/live-camera-session";
+import { ImageEditorModal } from "@/components/image-editor/ImageEditorModal";
 import { compressImage } from "@/lib/image-comp-utility";
 
 interface CameraCaptureProps {
@@ -13,14 +14,6 @@ interface CameraCaptureProps {
   max?: number;
   projectId: string;
   category: string;
-}
-
-function getErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return fallback;
 }
 
 export function CameraCapture({
@@ -38,6 +31,11 @@ export function CameraCapture({
   const [liveSessionOpen, setLiveSessionOpen] = useState(false);
   const [liveCameraSupported, setLiveCameraSupported] = useState(false);
 
+  // Queue state for multi-photo editing workflow
+  const [editQueue, setEditQueue] = useState<Blob[]>([]);
+  const [currentEditIndex, setCurrentEditIndex] = useState<number | null>(null);
+  const [processedBlobs, setProcessedBlobs] = useState<Blob[]>([]);
+
   useEffect(() => {
     setLiveCameraSupported(
       typeof navigator !== "undefined" &&
@@ -46,9 +44,9 @@ export function CameraCapture({
     );
   }, []);
 
+  // Upload compressed Blob directly to server
   async function uploadBlob(blob: Blob): Promise<string> {
     const formData = new FormData();
-
     formData.append("file", blob, "captured.jpg");
     formData.append("projectId", projectId);
     formData.append("category", category);
@@ -62,25 +60,88 @@ export function CameraCapture({
       throw new Error("Failed to upload photo to server.");
     }
 
-    const data: { url: string } = await res.json();
-
+    const data = await res.json();
     return data.url;
   }
 
-  async function handleFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
-
+  // Stage selected photos into the editing queue
+  async function stageFilesForEditing(rawSources: (File | Blob)[]) {
+    if (!rawSources || rawSources.length === 0) return;
     setBusy(true);
     setErrorMessage(null);
 
     try {
-      const remaining = Math.max(0, max - value.length);
+      const remainingSlots = Math.max(0, max - value.length);
+      const selectedSources = rawSources.slice(0, remainingSlots);
 
-      const selected = Array.from(files).slice(0, remaining);
+      // Pre-process HEIC / oversized images to standardized Blobs before opening editor
+      const preparedBlobs = await Promise.all(
+        selectedSources.map(async (src) => {
+          const res = await compressImage(src, {
+            maxWidth: 2560,
+            maxHeight: 1440,
+            quality: 0.9,
+            type: "image/jpeg",
+          });
+          return res.blob;
+        })
+      );
 
+      setEditQueue(preparedBlobs);
+      setProcessedBlobs([]);
+      setCurrentEditIndex(0); // Start editing first photo in queue
+    } catch (error: unknown) {
+      console.error("Error staging images for editor:", error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to load selected photo(s) into editor."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Called when the user clicks "Save" inside ImageEditorModal
+  async function handleEditorSave(editedBlob: Blob) {
+    if (currentEditIndex === null) return;
+
+    const updatedProcessed = [...processedBlobs, editedBlob];
+    setProcessedBlobs(updatedProcessed);
+
+    const nextIndex = currentEditIndex + 1;
+
+    if (nextIndex < editQueue.length) {
+      // Advance to next photo in queue
+      setCurrentEditIndex(nextIndex);
+    } else {
+      // Queue finished -> close editor and upload all edited photos
+      setCurrentEditIndex(null);
+      setEditQueue([]);
+      await uploadProcessedBatch(updatedProcessed);
+    }
+  }
+
+  // Called if user cancels the editor modal mid-queue
+  async function handleEditorCancel() {
+    setCurrentEditIndex(null);
+    setEditQueue([]);
+
+    // Option: Upload any photos that were already saved before cancelling
+    if (processedBlobs.length > 0) {
+      await uploadProcessedBatch(processedBlobs);
+    } else {
+      setProcessedBlobs([]);
+    }
+  }
+
+  // Final stage: Compress edited outputs to web size and push to backend
+  async function uploadProcessedBatch(blobs: Blob[]) {
+    setBusy(true);
+    setErrorMessage(null);
+
+    try {
       const compressedResults = await Promise.all(
-        selected.map((file) =>
-          compressImage(file, {
+        blobs.map((blob) =>
+          compressImage(blob, {
             maxWidth: 1920,
             maxHeight: 1080,
             quality: 0.8,
@@ -94,64 +155,12 @@ export function CameraCapture({
       );
 
       onChange([...value, ...uploadedUrls]);
-    } catch (error) {
-      console.error("Image processing error:", error);
-
-      setErrorMessage(
-        getErrorMessage(
-          error,
-          "Failed to process selected image(s). Please try again."
-        )
-      );
+    } catch (error: unknown) {
+      console.error("Batch upload error:", error);
+      setErrorMessage("Failed to upload edited photo(s). Please try again.");
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function handleLiveCapture(dataUrls: string[]) {
-    setBusy(true);
-    setErrorMessage(null);
-
-    try {
-      const remaining = Math.max(0, max - value.length);
-
-      const selectedUrls = dataUrls.slice(0, remaining);
-
-      const compressedResults = await Promise.all(
-        selectedUrls.map(async (url) => {
-          const res = await fetch(url);
-
-          if (!res.ok) {
-            throw new Error("Failed to read captured image.");
-          }
-
-          const blob = await res.blob();
-
-          return compressImage(blob, {
-            maxWidth: 1920,
-            maxHeight: 1080,
-            quality: 0.8,
-            type: "image/jpeg",
-          });
-        })
-      );
-
-      const uploadedUrls = await Promise.all(
-        compressedResults.map((result) => uploadBlob(result.blob))
-      );
-
-      onChange([...value, ...uploadedUrls]);
-    } catch (error) {
-      console.error("Failed to process live camera frame:", error);
-
-      setErrorMessage(
-        getErrorMessage(
-          error,
-          "Error capturing photo from live camera session."
-        )
-      );
-    } finally {
-      setBusy(false);
+      setProcessedBlobs([]);
     }
   }
 
@@ -165,6 +174,7 @@ export function CameraCapture({
       )}
 
       <div className="flex gap-2">
+        {/* File gallery picker */}
         <input
           ref={libraryInputRef}
           type="file"
@@ -172,11 +182,14 @@ export function CameraCapture({
           multiple
           className="hidden"
           onChange={(e) => {
-            handleFiles(e.target.files);
+            if (e.target.files) {
+              stageFilesForEditing(Array.from(e.target.files));
+            }
             e.target.value = "";
           }}
         />
 
+        {/* Fallback browser camera capture */}
         <input
           ref={fallbackCameraInputRef}
           type="file"
@@ -185,7 +198,9 @@ export function CameraCapture({
           multiple
           className="hidden"
           onChange={(e) => {
-            handleFiles(e.target.files);
+            if (e.target.files) {
+              stageFilesForEditing(Array.from(e.target.files));
+            }
             e.target.value = "";
           }}
         />
@@ -196,7 +211,6 @@ export function CameraCapture({
           disabled={busy}
           onClick={() => {
             setErrorMessage(null);
-
             if (liveCameraSupported) {
               setLiveSessionOpen(true);
             } else {
@@ -208,8 +222,7 @@ export function CameraCapture({
             <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
             <Camera className="h-4 w-4" />
-          )}
-
+          )}{" "}
           Take photo
         </Button>
 
@@ -222,23 +235,36 @@ export function CameraCapture({
             libraryInputRef.current?.click();
           }}
         >
-          <ImagePlus className="h-4 w-4" />
-          Choose photo
+          <ImagePlus className="h-4 w-4" /> Choose photo
         </Button>
       </div>
 
       <PhotoGallery
         urls={value}
-        onRemove={(i) =>
-          onChange(value.filter((_, idx) => idx !== i))
-        }
+        onRemove={(i) => onChange(value.filter((_, idx) => idx !== i))}
       />
 
+      {/* Live Stream Camera Session Modal */}
       {liveSessionOpen && (
         <LiveCameraSession
-          onCapture={handleLiveCapture}
+          onCapture={(blobs) => {
+            setLiveSessionOpen(false);
+            stageFilesForEditing(blobs);
+          }}
           onClose={() => setLiveSessionOpen(false)}
         />
+      )}
+
+      {/* Embedded Image Editor Modal Queue */}
+      {currentEditIndex !== null && editQueue[currentEditIndex] && (
+          <ImageEditorModal
+            imageSource={editQueue[currentEditIndex]}
+            filename={`photo-${currentEditIndex + 1}.jpg`}
+            onSave={async (editedFile: File) => {
+              await handleEditorSave(editedFile);
+            }}
+            onCancel={handleEditorCancel}
+          />
       )}
     </div>
   );

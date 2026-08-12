@@ -19,29 +19,37 @@ export interface PicOption {
 
 const DEFER_PIC = "__defer__";
 
-/**
- * Logs an Observation or Issue without ever leaving the inspection page.
- *
- * Location behavior (per the project-specific location hierarchy spec):
- *  - Tiers 1-4 are picked via LocationPicker, whose cascading dropdowns
- *    are scoped to this project only.
- *  - Tier 5 is a plain free-text input, always optional for both work
- *    types.
- *  - For Issues, the selected tier must meet the inspection's work-type
- *    minimum (Tier 1+2 for Structural, all 4 for Finishing) — checked
- *    client-side here for instant feedback via canSubmit, and re-checked
- *    server-side in logFinding() via assertLocationMeetsMinimumTier(),
- *    which is the actual enforcement point.
- *  - Tiers 1-4 are STICKY across consecutive submissions within one
- *    inspection: unlike every other field, LocationPicker is never reset
- *    after a successful submit, so whatever was last selected (from the
- *    initial sticky default, or from the QC changing it) simply carries
- *    forward as-is — ideal for a walking inspection where consecutive
- *    findings are usually in the same spot. Tier 5 (locationDetail) DOES
- *    reset every time, since "Near Window 02" describing one specific
- *    finding is unlikely to also describe the next one.
- *  - Observations have no location requirement at all — only Issues do.
- */
+const WORK_TRADES = [
+  "Surveying",
+  "Layout",
+  "Piling",
+  "Sheet Piling",
+  "Earthwork",
+  "Bracing",
+  "Shuttering/Formwork",
+  "Rebar",
+  "Concreting",
+  "Brick Work",
+  "Plaster Work",
+  "Waterproofing",
+  "Rendering",
+  "MS Work",
+  "Wooden Work",
+  "Tile Work",
+  "Marble Work",
+  "Ceiling Work",
+  "Paint Work",
+  "Plumbing",
+  "Electrical",
+  "Fire Fighting",
+  "Fire Alarm/ELV",
+  "HVAC",
+  "Gas Riser",
+  "Landscaping",
+  "HSE",
+  "Other",
+] as const;
+
 export function LogFindingForm({
   inspectionId,
   projectId,
@@ -61,25 +69,23 @@ export function LogFindingForm({
   const [type, setType] = useState<"OBSERVATION" | "ISSUE">("OBSERVATION");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
+  const [customTrade, setCustomTrade] = useState("");
   const [locationNodeId, setLocationNodeId] = useState<string | null>(null);
   const [locationTier, setLocationTier] = useState<number | null>(null);
   const [locationDetail, setLocationDetail] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [severity, setSeverity] = useState<"CRITICAL" | "MAJOR" | "MINOR">("MAJOR");
-  const [assignedPicId, setAssignedPicId] = useState(picOptions.length > 0 ? DEFER_PIC : "");
+
+  // Select first PIC by default if picOptions are provided
+  const defaultPicId = picOptions[0]?.id ?? DEFER_PIC;
+  const [assignedPicId, setAssignedPicId] = useState(defaultPicId);
+
   const [dueDate, setDueDate] = useState(toDateInputValue(suggestedDueDate("MAJOR")));
   const [dueDateTouched, setDueDateTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastLogged, setLastLogged] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  /**
-   * Without this, the green "Issue logged" confirmation from the PREVIOUS
-   * submission stays on screen the entire time the QC is composing the
-   * NEXT one. Every field setter below goes through this instead of being
-   * called directly, so touching anything in the form clears the old
-   * confirmation immediately.
-   */
   function set<T>(setter: (v: T) => void, value: T) {
     if (lastLogged) setLastLogged(null);
     setter(value);
@@ -95,9 +101,17 @@ export function LogFindingForm({
   const isIssue = type === "ISSUE";
   const requiredTier = minimumRequiredTier(workType);
   const locationMeetsMinimum = locationTier !== null && locationTier >= requiredTier;
+
+  const finalCategory =
+    category === "Other"
+      ? customTrade.trim()
+        ? `Other: ${customTrade.trim()}`
+        : ""
+      : category;
+
   const canSubmit =
     description.trim().length >= 3 &&
-    (!isIssue || (category.trim().length > 0 && locationMeetsMinimum));
+    (!isIssue || (finalCategory.length > 0 && locationMeetsMinimum));
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -117,7 +131,7 @@ export function LogFindingForm({
           inspectionId,
           type,
           description,
-          category: category || undefined,
+          category: finalCategory || undefined,
           locationNodeId: locationNodeId ?? undefined,
           locationDetail: locationDetail || undefined,
           photoUrls: photos,
@@ -127,16 +141,14 @@ export function LogFindingForm({
         });
 
         setLastLogged(result.issue ? `Issue ${result.issue.number} logged.` : "Observation logged.");
-        // Reset everything EXCEPT the location tiers (LocationPicker's own
-        // internal state, untouched here) — that's what makes it sticky.
-        // locationDetail (Tier 5) DOES reset, unlike Tier 1-4.
         setType("OBSERVATION");
         setDescription("");
         setCategory("");
+        setCustomTrade("");
         setLocationDetail("");
         setPhotos([]);
         setSeverity("MAJOR");
-        setAssignedPicId(picOptions.length > 0 ? DEFER_PIC : "");
+        setAssignedPicId(defaultPicId);
         setDueDate(toDateInputValue(suggestedDueDate("MAJOR")));
         setDueDateTouched(false);
 
@@ -200,13 +212,27 @@ export function LogFindingForm({
 
       <div>
         <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
-          Category {isIssue && <span className="text-site-red">*</span>}
+          Work Trade {isIssue && <span className="text-site-red">*</span>}
         </label>
-        <Input
-          value={category}
-          onChange={(e) => set(setCategory, e.target.value)}
-          placeholder="e.g. Waterproofing"
-        />
+        <Select value={category} onChange={(e) => set(setCategory, e.target.value)}>
+          <option value="" disabled>
+            Select Work Trade
+          </option>
+          {WORK_TRADES.map((trade) => (
+            <option key={trade} value={trade}>
+              {trade}
+            </option>
+          ))}
+        </Select>
+
+        {category === "Other" && (
+          <Input
+            value={customTrade}
+            onChange={(e) => set(setCustomTrade, e.target.value)}
+            placeholder="Specify Work Trade (e.g. Scaffolding)"
+            className="mt-2"
+          />
+        )}
       </div>
 
       {isIssue && (
@@ -226,12 +252,12 @@ export function LogFindingForm({
               Assigned PIC
             </label>
             <Select value={assignedPicId} onChange={(e) => set(setAssignedPicId, e.target.value)}>
-              <option value={DEFER_PIC}>Assign later</option>
               {picOptions.map((pic) => (
                 <option key={pic.id} value={pic.id}>
                   {pic.trade ? `${pic.name} — ${pic.trade}` : pic.name}
                 </option>
               ))}
+              <option value={DEFER_PIC}>Assign later</option>
             </Select>
             {picOptions.length === 0 && (
               <p className="mt-1 text-xs text-charcoal-500 dark:text-concrete-200/60">
@@ -276,7 +302,7 @@ export function LogFindingForm({
 
       <CameraCapture
         projectId={projectId}
-        category={category.trim() ? category.toLowerCase().replace(/\s+/g, "-") : "findings"}
+        category={finalCategory.trim() ? finalCategory.toLowerCase().replace(/\s+/g, "-") : "findings"}
         value={photos}
         onChange={(urls) => set(setPhotos, urls)}
       />
