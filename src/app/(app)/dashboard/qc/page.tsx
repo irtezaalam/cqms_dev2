@@ -1,9 +1,14 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth/auth";
-import { getUserProjects, getQcDashboardStats, listIssuesForProjects, listIssuesNeedingTriage } from "@/lib/queries";
+import { getUserProjects, getQcDashboardStats, listIssuesForProjects, listIssuesNeedingTriage, listIncompleteInspections } from "@/lib/queries";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { IssueViewToggle } from "@/components/issues/issue-view-toggle";
 import { NewInspectionButton } from "@/components/inspections/new-inspection-button";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { IdPlate } from "@/components/ui/id-plate";
+import { formatDate } from "@/lib/utils";
 
 /** QC Dashboard (AGENTS.md): inspections completed, pending verifications, issues raised. */
 export default async function QcDashboardPage() {
@@ -18,6 +23,7 @@ export default async function QcDashboardPage() {
   const stats = await getQcDashboardStats(projectIds);
   const pendingIssues = await listIssuesForProjects(projectIds, { status: ["PENDING_VERIFICATION"] });
   const triageIssues = await listIssuesNeedingTriage(projectIds);
+  const incompleteInspections = await listIncompleteInspections(projectIds);
 
   return (
     <div className="space-y-6">
@@ -36,6 +42,34 @@ export default async function QcDashboardPage() {
         <StatCard label="Needs triage" value={stats.needsTriage} tone="orange" />
       </div>
 
+{incompleteInspections.length > 0 && (
+  <div>
+    <h2 className="mb-3 font-display text-xl font-bold tracking-wide">Incomplete inspections</h2>
+    <p className="mb-3 text-sm text-charcoal-600 dark:text-concrete-200/70">
+      Inspections started in the field that have not been completed yet.
+    </p>
+
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {incompleteInspections.map((inspection) => (
+        <Link key={inspection.id} href={`/projects/${inspection.projectId}/inspections/${inspection.id}`}>
+          <Card className="p-4 transition-shadow hover:shadow-sm">
+            <div className="flex items-start justify-between">
+              <IdPlate>{inspection.number}</IdPlate>
+              <Badge tone="amber">In progress</Badge>
+            </div>
+            <p className="mt-2 font-medium">{inspection.title}</p>
+            <p className="mt-1 text-sm text-charcoal-600 dark:text-concrete-200/70">
+              {inspection._count.findings} findings · {inspection._count.issues} issues
+            </p>
+            <p className="mt-1 text-xs text-charcoal-500 dark:text-concrete-200/60">
+              {formatDate(inspection.createdAt)}
+            </p>
+          </Card>
+        </Link>
+      ))}
+    </div>
+  </div>
+)}
       {triageIssues.length > 0 && (
         <div>
           <h2 className="mb-3 font-display text-xl font-bold tracking-wide">Needs triage</h2>

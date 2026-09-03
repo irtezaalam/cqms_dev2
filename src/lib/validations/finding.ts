@@ -28,10 +28,39 @@ export const logFindingSchema = z
     severity: z.enum(["CRITICAL", "MAJOR", "MINOR"]).optional(),
     assignedPicId: z.string().cuid().optional(),
     dueDate: z.coerce.date().optional(),
+    // New dropdowns captured at issue logging. Optional at root but
+    // enforced to be present when type === ISSUE via refine below.
+    rootCause: z.enum([
+      "SUPERVISION_OF_ENGINEER",
+      "WORKMANSHIP",
+      "WORK_SEQUENCE_BREAK",
+      "DESIGN_ISSUE",
+      "MATERIAL_ISSUE",
+      "MODIFICATION",
+      "FORCE_MAJEURE",
+      "N_A",
+    ]).optional(),
+    accountableDepartment: z.enum([
+      "CONSTRUCTION",
+      "MEP",
+      "CONTRACT_MANAGEMENT",
+      "SUPPLY_CHAIN_MANAGEMENT",
+      "DESIGN_EXECUTION",
+      "CUSTOMER_EXPERIENCE",
+      "N_A",
+    ]).optional(),
   })
   .refine((d) => d.type !== "ISSUE" || !!d.category, {
     message: "Category is required when logging an issue.",
     path: ["category"],
+  })
+  .refine((d) => d.type !== "ISSUE" || d.rootCause !== undefined, {
+    message: "Root cause is required when logging an issue.",
+    path: ["rootCause"],
+  })
+  .refine((d) => d.type !== "ISSUE" || d.accountableDepartment !== undefined, {
+    message: "Accountable department is required when logging an issue.",
+    path: ["accountableDepartment"],
   });
 
 export type LogFindingInput = z.infer<typeof logFindingSchema>;

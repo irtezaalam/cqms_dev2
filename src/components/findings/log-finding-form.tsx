@@ -66,7 +66,7 @@ export function LogFindingForm({
   picOptions: PicOption[];
 }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [type, setType] = useState<"OBSERVATION" | "ISSUE">("OBSERVATION");
+  const [type, setType] = useState<"OBSERVATION" | "ISSUE">("ISSUE");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
   const [customTrade, setCustomTrade] = useState("");
@@ -75,6 +75,25 @@ export function LogFindingForm({
   const [locationDetail, setLocationDetail] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [severity, setSeverity] = useState<"CRITICAL" | "MAJOR" | "MINOR">("MAJOR");
+  const [rootCause, setRootCause] = useState<
+    | "SUPERVISION_OF_ENGINEER"
+    | "WORKMANSHIP"
+    | "WORK_SEQUENCE_BREAK"
+    | "DESIGN_ISSUE"
+    | "MATERIAL_ISSUE"
+    | "MODIFICATION"
+    | "FORCE_MAJEURE"
+    | "N_A"
+  >("N_A");
+  const [accountableDepartment, setAccountableDepartment] = useState<
+    | "CONSTRUCTION"
+    | "MEP"
+    | "CONTRACT_MANAGEMENT"
+    | "SUPPLY_CHAIN_MANAGEMENT"
+    | "DESIGN_EXECUTION"
+    | "CUSTOMER_EXPERIENCE"
+    | "N_A"
+  >("N_A");
 
   // Select first PIC by default if picOptions are provided
   const defaultPicId = picOptions[0]?.id ?? DEFER_PIC;
@@ -136,18 +155,22 @@ export function LogFindingForm({
           locationDetail: locationDetail || undefined,
           photoUrls: photos,
           severity: isIssue ? severity : undefined,
+          rootCause: isIssue ? rootCause : undefined,
+          accountableDepartment: isIssue ? accountableDepartment : undefined,
           assignedPicId: isIssue ? picked : undefined,
           dueDate: isIssue && dueDate ? new Date(dueDate) : undefined,
         });
 
         setLastLogged(result.issue ? `Issue ${result.issue.number} logged.` : "Observation logged.");
-        setType("OBSERVATION");
+        setType("ISSUE");
         setDescription("");
         setCategory("");
         setCustomTrade("");
         setLocationDetail("");
         setPhotos([]);
         setSeverity("MAJOR");
+        setRootCause("N_A");
+        setAccountableDepartment("N_A");
         setAssignedPicId(defaultPicId);
         setDueDate(toDateInputValue(suggestedDueDate("MAJOR")));
         setDueDateTouched(false);
@@ -265,6 +288,38 @@ export function LogFindingForm({
               </p>
             )}
           </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
+              Root cause {<span className="text-site-red">*</span>}
+            </label>
+            <Select value={rootCause} onChange={(e) => set(setRootCause, e.target.value as any)}>
+              <option value="SUPERVISION_OF_ENGINEER">Supervision of Engineer</option>
+              <option value="WORKMANSHIP">Workmanship</option>
+              <option value="WORK_SEQUENCE_BREAK">Work Sequence Break</option>
+              <option value="DESIGN_ISSUE">Design Issue</option>
+              <option value="MATERIAL_ISSUE">Material Issue</option>
+              <option value="MODIFICATION">Modification</option>
+              <option value="FORCE_MAJEURE">Force Majeure</option>
+              <option value="N_A">N/A</option>
+            </Select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
+              Accountable department {<span className="text-site-red">*</span>}
+            </label>
+            <Select value={accountableDepartment} onChange={(e) => set(setAccountableDepartment, e.target.value as any)}>
+              <option value="CONSTRUCTION">Construction</option>
+              <option value="MEP">MEP</option>
+              <option value="CONTRACT_MANAGEMENT">Contract Management</option>
+              <option value="SUPPLY_CHAIN_MANAGEMENT">Supply Chain Management</option>
+              <option value="DESIGN_EXECUTION">Design Execution</option>
+              <option value="CUSTOMER_EXPERIENCE">Customer Experience</option>
+              <option value="N_A">N/A</option>
+            </Select>
+          </div>
+
           <div>
             <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
               Due date
@@ -317,7 +372,17 @@ export function LogFindingForm({
   );
 }
 
-function TypeButton({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+function TypeButton({
+  active,
+  onClick,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+}) {
+  const isIssue = label === "Issue";
+
   return (
     <button
       type="button"
@@ -325,9 +390,13 @@ function TypeButton({ active, onClick, label }: { active: boolean; onClick: () =
       aria-label={label}
       aria-pressed={active}
       className={
-        active
-          ? "rounded-sm bg-charcoal-900 px-2.5 py-1 text-xs font-medium text-white dark:bg-white dark:text-charcoal-900"
-          : "rounded-sm bg-charcoal-900/5 px-2.5 py-1 text-xs font-medium text-charcoal-700 hover:bg-charcoal-900/10 dark:bg-white/5 dark:text-concrete-200/80 dark:hover:bg-white/10"
+        isIssue
+          ? active
+            ? "rounded-sm bg-site-orange/15 px-2.5 py-1 text-xs font-medium text-site-orange ring-1 ring-site-orange/25"
+            : "rounded-sm bg-site-orange/5 px-2.5 py-1 text-xs font-medium text-site-orange/80 hover:bg-site-orange/10"
+          : active
+            ? "rounded-sm bg-blue-500/10 px-2.5 py-1 text-xs font-medium text-blue-700 ring-1 ring-blue-500/20 dark:text-blue-300"
+            : "rounded-sm bg-blue-500/5 px-2.5 py-1 text-xs font-medium text-blue-700/70 hover:bg-blue-500/10 dark:text-blue-300/70"
       }
     >
       {label}

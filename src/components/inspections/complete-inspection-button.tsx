@@ -25,7 +25,7 @@ export function CompleteInspectionButton({ inspectionId }: { inspectionId: strin
 
   return (
     <div>
-      <Button size="sm" variant="outline" onClick={handleClick} disabled={isPending}>
+      <Button size="sm" className="bg-green-600 text-white hover:bg-green-700" variant="outline" onClick={handleClick} disabled={isPending}>
         {isPending ? "Marking complete…" : "Mark inspection complete"}
       </Button>
       {error && <p className="mt-1 text-sm text-site-red">{error}</p>}

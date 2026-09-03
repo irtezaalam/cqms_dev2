@@ -56,6 +56,30 @@ enum IssueSeverity {
   MINOR
 }
 
+/// Root cause of an issue captured by QC. Includes an explicit N_A option
+/// to allow a deliberate 'not applicable' selection instead of NULL.
+enum RootCause {
+  SUPERVISION_OF_ENGINEER
+  WORKMANSHIP
+  WORK_SEQUENCE_BREAK
+  DESIGN_ISSUE
+  MATERIAL_ISSUE
+  MODIFICATION
+  FORCE_MAJEURE
+  N_A
+}
+
+/// Department accountable for resolving the issue. N_A allowed.
+enum AccountableDepartment {
+  CONSTRUCTION
+  MEP
+  CONTRACT_MANAGEMENT
+  SUPPLY_CHAIN_MANAGEMENT
+  DESIGN_EXECUTION
+  CUSTOMER_EXPERIENCE
+  N_A
+}
+
 /// Strict issue lifecycle. Allowed transitions are enforced in
 /// src/lib/issue-lifecycle.ts — this enum only defines the possible states.
 enum IssueStatus {
@@ -363,6 +387,9 @@ model Issue {
   locationNodeId String
   /// Tier 5: QC-entered free text for precise detail. Always optional.
   locationDetail String?
+  /// New fields captured at issue logging:
+  rootCause RootCause @default(N_A)
+  accountableDepartment AccountableDepartment @default(N_A)
   assignedPicId String?
   dueDate       DateTime?
   status        IssueStatus   @default(OPEN)

@@ -132,6 +132,8 @@ export async function logFinding(input: LogFindingInput) {
       severity: data.severity,
       locationNodeId: data.locationNodeId!,
       locationDetail: data.locationDetail,
+      rootCause: data.rootCause,
+      accountableDepartment: data.accountableDepartment,
       assignedPicId: data.assignedPicId,
       dueDate: data.dueDate,
       actorId: user.id,

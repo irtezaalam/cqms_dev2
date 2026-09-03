@@ -1,4 +1,4 @@
-import type { Prisma, IssueSeverity } from "@prisma/client";
+import type { Prisma, IssueSeverity, RootCause, AccountableDepartment } from "@prisma/client";
 import { nextNumber } from "@/lib/numbering";
 import { recordTimelineEvent } from "@/lib/timeline";
 import { recordAuditLog } from "@/lib/audit";
@@ -27,19 +27,21 @@ import { notifyUser } from "@/lib/notifications";
  * resolved and validated every field.
  */
 export async function createIssueRecord(
-  tx: Prisma.TransactionClient,
-  params: {
-    projectId: string;
-    inspectionId: string;
-    findingId: string;
-    category: string;
-    severity?: IssueSeverity;
-    locationNodeId: string;
-    locationDetail?: string;
-    assignedPicId?: string;
-    dueDate?: Date;
-    actorId: string;
-  }
+ tx: Prisma.TransactionClient,
+ params: {
+   projectId: string;
+   inspectionId: string;
+   findingId: string;
+   category: string;
+   severity?: IssueSeverity;
+   locationNodeId: string;
+   locationDetail?: string;
+   rootCause?: RootCause;
+   accountableDepartment?: AccountableDepartment;
+   assignedPicId?: string;
+   dueDate?: Date;
+   actorId: string;
+ }
 ) {
   const number = await nextNumber(tx, params.projectId, "ISSUE");
 
@@ -53,6 +55,8 @@ export async function createIssueRecord(
       severity: params.severity,
       locationNodeId: params.locationNodeId,
       locationDetail: params.locationDetail,
+      rootCause: params.rootCause ?? "N_A",
+      accountableDepartment: params.accountableDepartment ?? "N_A",
       assignedPicId: params.assignedPicId,
       dueDate: params.dueDate,
       status: "OPEN",
@@ -65,7 +69,13 @@ export async function createIssueRecord(
     issueId: created.id,
     type: "ISSUE_CREATED",
     actorId: params.actorId,
-    metadata: { category: params.category, severity: params.severity ?? null, needsTriage },
+    metadata: {
+      category: params.category,
+      severity: params.severity ?? null,
+      needsTriage,
+      rootCause: params.rootCause ?? null,
+      accountableDepartment: params.accountableDepartment ?? null,
+    },
   });
 
   await recordAuditLog(tx, {
@@ -73,7 +83,13 @@ export async function createIssueRecord(
     action: "issue.created",
     entityType: "Issue",
     entityId: created.id,
-    metadata: { number, severity: params.severity ?? null, needsTriage },
+    metadata: {
+      number,
+      severity: params.severity ?? null,
+      needsTriage,
+      rootCause: params.rootCause ?? null,
+      accountableDepartment: params.accountableDepartment ?? null,
+    },
   });
 
   // Only notify if a PIC actually exists yet to notify — untriaged issues

@@ -184,6 +184,18 @@ export async function getQcDashboardStats(projectIds: string[]) {
 }
 
 /**
+ * List inspections for the given projects that are not yet completed.
+ * "Incomplete" is defined as completedAt === null.
+ */
+export async function listIncompleteInspections(projectIds: string[]) {
+  return prisma.inspection.findMany({
+    where: { projectId: { in: projectIds }, completedAt: null },
+    orderBy: { createdAt: "desc" },
+    include: { _count: { select: { findings: true, issues: true } } },
+  });
+}
+
+/**
  * PIC dashboard stats.
  *
  * Fix 3: dueToday previously used setHours (local server time), causing
