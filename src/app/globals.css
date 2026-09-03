@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Type system for CQMS.
+ *
+ * - Barlow Condensed (display): used ONLY for the stenciled job-site
+ *   "number plate" treatment on Inspection/Issue codes (GVT-QA-2026-001)
+ *   and page titles — condensed + heavy tracking reads like equipment
+ *   tagging and site signage, which is the one deliberate visual idea
+ *   this app is built around.
+ * - Inter (body): everything else. Optimized for legibility on a phone
+ *   screen in daylight.
+ * - JetBrains Mono (mono): timestamps, durations, raw IDs in the timeline.
+ */
+
+:root {
+  --font-display: var(--font-barlow-condensed);
+  --font-body: var(--font-inter);
+  --font-mono: var(--font-jetbrains-mono);
+}
+
+@layer base {
+  body {
+    @apply bg-concrete-50 text-charcoal-900 antialiased;
+  }
+  .dark body {
+    @apply bg-charcoal-950 text-concrete-100;
+  }
+}
+
+@layer components {
+  /* The signature element: a stenciled ID plate used for every
+     Inspection/Issue number throughout the app. */
+  .id-plate {
+    @apply font-mono font-semibold tracking-widest uppercase text-xs px-2 py-0.5 rounded-sm border;
+  }
+}
+
+@layer utilities {
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

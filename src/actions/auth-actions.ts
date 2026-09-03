@@ -1,0 +1,126 @@
+"use server";
+
+import crypto from "crypto";
+import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/prisma";
+import {
+  sendPasswordResetEmail,
+  sendAccountRequestAdminNotification,
+} from "@/lib/mail";
+import { validatePassword } from "@/lib/validations/password";
+
+/**
+ * Action: Request New Account (Mails Admin)
+ */
+export async function requestAccountAction(formData: FormData) {
+  const name = formData.get("name") as string;
+  const email = formData.get("email") as string;
+  const reason = formData.get("reason") as string;
+
+  if (!name || !email) {
+    return { error: "Name and email are required." };
+  }
+
+  try {
+    await sendAccountRequestAdminNotification({ name, email, reason });
+    return { success: true };
+  } catch {
+    return { error: "Failed to submit request. Please try again later." };
+  }
+}
+
+/**
+ * Action: Initiate Forgot Password
+ */
+export async function forgotPasswordAction(formData: FormData) {
+  const email = formData.get("email") as string;
+
+  if (!email) {
+    return { error: "Email address is required." };
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+  });
+
+  // For security, do not disclose if email exists or not
+  if (!user || !user.isActive) {
+    return { success: true };
+  }
+
+  // Generate a random token with 1-hour expiration
+  const token = crypto.randomBytes(32).toString("hex");
+  const expires = new Date(Date.now() + 3600 * 1000);
+
+  // Store token in database
+  await prisma.passwordResetToken.create({
+    data: {
+      email,
+      token,
+      expires,
+    },
+  });
+
+  // Send reset email
+  await sendPasswordResetEmail(email, token);
+
+  return { success: true };
+}
+
+/**
+ * Action: Execute Password Reset
+ */
+export async function resetPasswordAction(formData: FormData) {
+  const token = formData.get("token") as string;
+  const newPassword = formData.get("password") as string;
+
+  if (!token || !newPassword) {
+    return {
+      error: "Missing token or password.",
+    };
+  }
+
+  // Validate password strength on the server
+  // Client validation improves UX, but server validation protects the API
+  const passwordValidation = validatePassword(newPassword);
+
+  if (!passwordValidation) {
+    return {
+      error: passwordValidation,
+    };
+  }
+
+  const existingToken = await prisma.passwordResetToken.findUnique({
+    where: { token },
+  });
+
+  if (!existingToken || new Date() > existingToken.expires) {
+    return {
+      error: "Invalid or expired token. Please request a new link.",
+    };
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 10);
+
+  // Update password and delete token
+  await prisma.$transaction([
+    prisma.user.update({
+      where: {
+        email: existingToken.email,
+      },
+      data: {
+        passwordHash,
+      },
+    }),
+
+    prisma.passwordResetToken.delete({
+      where: {
+        id: existingToken.id,
+      },
+    }),
+  ]);
+
+  return {
+    success: true,
+  };
+}
