@@ -11,8 +11,8 @@ import type { IssueSeverity } from "@prisma/client";
  */
 export const SLA_DAYS: Record<IssueSeverity, number> = {
   CRITICAL: 1,
-  MAJOR: 3,
-  MINOR: 7,
+  MAJOR: 7,
+  MINOR: 5,
 };
 
 /** Returns a Date `days` days from now, at UTC midnight (matching how due dates are stored/compared — see isOverdue in src/lib/utils.ts). */

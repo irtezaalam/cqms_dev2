@@ -38,8 +38,10 @@ export const logFindingSchema = z
       "MATERIAL_ISSUE",
       "MODIFICATION",
       "FORCE_MAJEURE",
+      "OTHER",
       "N_A",
     ]).optional(),
+    rootCauseOther: z.string().trim().max(200).optional(),
     accountableDepartment: z.enum([
       "CONSTRUCTION",
       "MEP",
@@ -47,8 +49,10 @@ export const logFindingSchema = z
       "SUPPLY_CHAIN_MANAGEMENT",
       "DESIGN_EXECUTION",
       "CUSTOMER_EXPERIENCE",
+      "OTHER",
       "N_A",
     ]).optional(),
+    accountableDepartmentOther: z.string().trim().max(200).optional(),
   })
   .refine((d) => d.type !== "ISSUE" || !!d.category, {
     message: "Category is required when logging an issue.",
@@ -58,9 +62,17 @@ export const logFindingSchema = z
     message: "Root cause is required when logging an issue.",
     path: ["rootCause"],
   })
+  .refine((d) => d.type !== "ISSUE" || d.rootCause !== "OTHER" || !!d.rootCauseOther?.trim(), {
+    message: "Please specify the other root cause.",
+    path: ["rootCauseOther"],
+  })
   .refine((d) => d.type !== "ISSUE" || d.accountableDepartment !== undefined, {
     message: "Accountable department is required when logging an issue.",
     path: ["accountableDepartment"],
+  })
+  .refine((d) => d.type !== "ISSUE" || d.accountableDepartment !== "OTHER" || !!d.accountableDepartmentOther?.trim(), {
+    message: "Please specify the other accountable department.",
+    path: ["accountableDepartmentOther"],
   });
 
 export type LogFindingInput = z.infer<typeof logFindingSchema>;

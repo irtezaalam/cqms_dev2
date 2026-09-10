@@ -38,7 +38,9 @@ export async function createIssueRecord(
     locationDetail?: string;
    // New fields
    rootCause?: RootCause;
+   rootCauseOther?: string;
    accountableDepartment?: AccountableDepartment;
+   accountableDepartmentOther?: string;
    assignedPicId?: string;
    dueDate?: Date;
    actorId: string;
@@ -56,13 +58,15 @@ export async function createIssueRecord(
       severity: params.severity,
       locationNodeId: params.locationNodeId,
       locationDetail: params.locationDetail,
-    // persisted root cause / accountable department
-    rootCause: params.rootCause ?? "N_A",
-    accountableDepartment: params.accountableDepartment ?? "N_A",
-    assignedPicId: params.assignedPicId,
-    dueDate: params.dueDate,
-    status: "OPEN",
-  },
+      // persisted root cause / accountable department
+      rootCause: params.rootCause ?? "N_A",
+      rootCauseOther: params.rootCause === "OTHER" ? params.rootCauseOther?.trim() || null : null,
+      accountableDepartment: params.accountableDepartment ?? "N_A",
+      accountableDepartmentOther: params.accountableDepartment === "OTHER" ? params.accountableDepartmentOther?.trim() || null : null,
+      assignedPicId: params.assignedPicId,
+      dueDate: params.dueDate,
+      status: "OPEN",
+    },
   });
 
   const needsTriage = !params.severity || !params.assignedPicId || !params.dueDate;
@@ -76,7 +80,9 @@ export async function createIssueRecord(
       severity: params.severity ?? null,
       needsTriage,
       rootCause: params.rootCause ?? null,
+      rootCauseOther: params.rootCause === "OTHER" ? params.rootCauseOther ?? null : null,
       accountableDepartment: params.accountableDepartment ?? null,
+      accountableDepartmentOther: params.accountableDepartment === "OTHER" ? params.accountableDepartmentOther ?? null : null,
     },
   });
 
@@ -90,7 +96,9 @@ export async function createIssueRecord(
       severity: params.severity ?? null,
       needsTriage,
       rootCause: params.rootCause ?? null,
+      rootCauseOther: params.rootCause === "OTHER" ? params.rootCauseOther ?? null : null,
       accountableDepartment: params.accountableDepartment ?? null,
+      accountableDepartmentOther: params.accountableDepartment === "OTHER" ? params.accountableDepartmentOther ?? null : null,
     },
   });
 

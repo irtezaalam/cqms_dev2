@@ -85,8 +85,10 @@ export function LogFindingForm({
     | "MATERIAL_ISSUE"
     | "MODIFICATION"
     | "FORCE_MAJEURE"
+    | "OTHER"
     | "N_A"
   >("N_A");
+  const [rootCauseOther, setRootCauseOther] = useState("");
   const [accountableDepartment, setAccountableDepartment] = useState<
     | "CONSTRUCTION"
     | "MEP"
@@ -94,8 +96,10 @@ export function LogFindingForm({
     | "SUPPLY_CHAIN_MANAGEMENT"
     | "DESIGN_EXECUTION"
     | "CUSTOMER_EXPERIENCE"
+    | "OTHER"
     | "N_A"
   >("N_A");
+  const [accountableDepartmentOther, setAccountableDepartmentOther] = useState("");
 
   // Select first PIC by default if picOptions are provided
   const defaultPicId = picOptions[0]?.id ?? DEFER_PIC;
@@ -130,9 +134,12 @@ export function LogFindingForm({
         : ""
       : category;
 
+  const rootCauseReady = rootCause !== "OTHER" || rootCauseOther.trim().length > 0;
+  const accountableDepartmentReady = accountableDepartment !== "OTHER" || accountableDepartmentOther.trim().length > 0;
+
   const canSubmit =
     description.trim().length >= 3 &&
-    (!isIssue || (finalCategory.length > 0 && locationMeetsMinimum));
+    (!isIssue || (finalCategory.length > 0 && locationMeetsMinimum && rootCauseReady && accountableDepartmentReady));
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -158,7 +165,9 @@ export function LogFindingForm({
           photoUrls: photos,
           severity: isIssue ? severity : undefined,
           rootCause: isIssue ? rootCause : undefined,
+          rootCauseOther: isIssue && rootCause === "OTHER" ? rootCauseOther : undefined,
           accountableDepartment: isIssue ? accountableDepartment : undefined,
+          accountableDepartmentOther: isIssue && accountableDepartment === "OTHER" ? accountableDepartmentOther : undefined,
           assignedPicId: isIssue ? picked : undefined,
           dueDate: isIssue && dueDate ? new Date(dueDate) : undefined,
         });
@@ -172,7 +181,9 @@ export function LogFindingForm({
         setPhotos([]);
         setSeverity("MAJOR");
         setRootCause("N_A");
+        setRootCauseOther("");
         setAccountableDepartment("N_A");
+        setAccountableDepartmentOther("");
         setAssignedPicId(defaultPicId);
         setDueDate(toDateInputValue(suggestedDueDate("MAJOR")));
         setDueDateTouched(false);
@@ -295,7 +306,15 @@ export function LogFindingForm({
             <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
               Root cause {<span className="text-site-red">*</span>}
             </label>
-            <Select value={rootCause} onChange={(e) => set(setRootCause, e.target.value as any)}>
+            <Select
+              value={rootCause}
+              onChange={(e) => {
+                set(setRootCause, e.target.value as any);
+                if (e.target.value !== "OTHER") {
+                  set(setRootCauseOther, "");
+                }
+              }}
+            >
               <option value="SUPERVISION_OF_ENGINEER">Supervision of Engineer</option>
               <option value="WORKMANSHIP">Workmanship</option>
               <option value="WORK_SEQUENCE_BREAK">Work Sequence Break</option>
@@ -303,23 +322,49 @@ export function LogFindingForm({
               <option value="MATERIAL_ISSUE">Material Issue</option>
               <option value="MODIFICATION">Modification</option>
               <option value="FORCE_MAJEURE">Force Majeure</option>
+              <option value="OTHER">Other</option>
               <option value="N_A">N/A</option>
             </Select>
+            {rootCause === "OTHER" && (
+              <Input
+                value={rootCauseOther}
+                onChange={(e) => set(setRootCauseOther, e.target.value)}
+                placeholder="Specify root cause"
+                className="mt-2"
+              />
+            )}
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
               Accountable department {<span className="text-site-red">*</span>}
             </label>
-            <Select value={accountableDepartment} onChange={(e) => set(setAccountableDepartment, e.target.value as any)}>
+            <Select
+              value={accountableDepartment}
+              onChange={(e) => {
+                set(setAccountableDepartment, e.target.value as any);
+                if (e.target.value !== "OTHER") {
+                  set(setAccountableDepartmentOther, "");
+                }
+              }}
+            >
               <option value="CONSTRUCTION">Construction</option>
               <option value="MEP">MEP</option>
               <option value="CONTRACT_MANAGEMENT">Contract Management</option>
               <option value="SUPPLY_CHAIN_MANAGEMENT">Supply Chain Management</option>
               <option value="DESIGN_EXECUTION">Design Execution</option>
               <option value="CUSTOMER_EXPERIENCE">Customer Experience</option>
+              <option value="OTHER">Other</option>
               <option value="N_A">N/A</option>
             </Select>
+            {accountableDepartment === "OTHER" && (
+              <Input
+                value={accountableDepartmentOther}
+                onChange={(e) => set(setAccountableDepartmentOther, e.target.value)}
+                placeholder="Specify accountable department"
+                className="mt-2"
+              />
+            )}
           </div>
 
           <div>
@@ -350,7 +395,7 @@ export function LogFindingForm({
                   </button>
                 </>
               ) : (
-                `Suggested from SLA: ${severity.charAt(0) + severity.slice(1).toLowerCase()} = ${SLA_DAYS[severity]} day${SLA_DAYS[severity] === 1 ? "" : "s"}. Edit if needed.`
+                `Suggested ${severity.charAt(0) + severity.slice(1).toLowerCase()} = ${SLA_DAYS[severity]} day${SLA_DAYS[severity] === 1 ? "" : "s"}. Edit if needed.`
               )}
             </p>
           </div>

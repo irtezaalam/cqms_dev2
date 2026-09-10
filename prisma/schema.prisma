@@ -66,6 +66,7 @@ enum RootCause {
   MATERIAL_ISSUE
   MODIFICATION
   FORCE_MAJEURE
+  OTHER
   N_A
 }
 
@@ -77,6 +78,7 @@ enum AccountableDepartment {
   SUPPLY_CHAIN_MANAGEMENT
   DESIGN_EXECUTION
   CUSTOMER_EXPERIENCE
+  OTHER
   N_A
 }
 
@@ -389,7 +391,9 @@ model Issue {
   locationDetail String?
   /// New fields captured at issue logging:
   rootCause RootCause @default(N_A)
+  rootCauseOther String?
   accountableDepartment AccountableDepartment @default(N_A)
+  accountableDepartmentOther String?
   assignedPicId String?
   dueDate       DateTime?
   status        IssueStatus   @default(OPEN)
