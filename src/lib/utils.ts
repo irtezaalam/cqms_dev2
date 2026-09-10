@@ -12,21 +12,22 @@ export function formatCode(code: string) {
 }
 
 /**
- * Dates are formatted with a fixed timeZone for two reasons:
- *  1. Some of these (e.g. comment timestamps in CommentThread) render
- *     inside Client Components, which means the same value gets formatted
- *     once during server rendering and again during client hydration. If
- *     the server and the viewer's browser are in different timezones,
- *     Intl.DateTimeFormat without an explicit timeZone produces two
- *     different strings for the same Date — a hydration mismatch.
- *  2. It gives isOverdue() below a single, consistent definition of "what
- *     day is it" to compare due dates against, instead of drifting with
- *     wherever the code happens to run.
- * The tradeoff is real: this shows UTC, not the viewer's local time. A
- * proper fix needs a per-user timezone preference; this just makes the
- * display consistent rather than solving that.
+ * Prefer the viewer's timezone when we can detect it in-browser; fallback to
+ * UTC on server-rendered pages to avoid SSR mismatches. This keeps dates in the
+ * user's local time without forcing the whole app to become a client-only
+ * rendering model.
  */
-const DISPLAY_TIMEZONE = "UTC";
+function getDisplayTimezone() {
+  if (typeof window !== "undefined") {
+    try {
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (zone) return zone;
+    } catch {
+      // fall through to UTC
+    }
+  }
+  return "UTC";
+}
 
 export function formatDate(date: Date | string) {
   const d = typeof date === "string" ? new Date(date) : date;
@@ -34,7 +35,7 @@ export function formatDate(date: Date | string) {
     year: "numeric",
     month: "short",
     day: "2-digit",
-    timeZone: DISPLAY_TIMEZONE,
+    timeZone: getDisplayTimezone(),
   }).format(d);
 }
 
@@ -46,7 +47,7 @@ export function formatDateTime(date: Date | string) {
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-    timeZone: DISPLAY_TIMEZONE,
+    timeZone: getDisplayTimezone(),
     timeZoneName: "short",
   }).format(d);
 }
