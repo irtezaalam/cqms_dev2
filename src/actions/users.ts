@@ -1,23 +1,27 @@
 "use server";
 
-import crypto from "crypto";
-import { revalidatePath } from "next/cache";
+import { parseInput } from "@/lib/parse-input";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
-import { parseInput } from "@/lib/parse-input";
 import {
-  createUserSchema,
   createUserAndAddToProjectSchema,
-  type CreateUserInput,
+  createUserSchema,
   type CreateUserAndAddToProjectInput,
+  type CreateUserInput,
 } from "@/lib/validations/user";
+import crypto from "crypto";
+import { revalidatePath } from "next/cache";
 
 const SETUP_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 function createSetupToken() {
   const token = crypto.randomBytes(32).toString("hex");
   const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
-  return { token, tokenHash, expiresAt: new Date(Date.now() + SETUP_TOKEN_TTL_MS) };
+  return {
+    token,
+    tokenHash,
+    expiresAt: new Date(Date.now() + SETUP_TOKEN_TTL_MS),
+  };
 }
 
 function getSetupUrl(token: string) {
@@ -33,7 +37,9 @@ export async function createUser(input: CreateUserInput) {
     throw new Error("Only an Admin can create user accounts.");
   }
 
-  const existing = await prisma.user.findUnique({ where: { email: data.email } });
+  const existing = await prisma.user.findUnique({
+    where: { email: data.email },
+  });
   if (existing) {
     throw new Error(`A user with email ${data.email} already exists.`);
   }
@@ -68,16 +74,22 @@ export async function createUser(input: CreateUserInput) {
  * transaction, so there's no partial-failure state where the account
  * exists but was never actually added (or the reverse).
  */
-export async function createUserAndAddToProject(input: CreateUserAndAddToProjectInput) {
+export async function createUserAndAddToProject(
+  input: CreateUserAndAddToProjectInput,
+) {
   const data = parseInput(createUserAndAddToProjectSchema, input);
   const currentUser = await requireUser();
   if (currentUser.role !== "ADMIN") {
     throw new Error("Only an Admin can create user accounts.");
   }
 
-  const existing = await prisma.user.findUnique({ where: { email: data.email } });
+  const existing = await prisma.user.findUnique({
+    where: { email: data.email },
+  });
   if (existing) {
-    throw new Error(`A user with email ${data.email} already exists — add them from the picker above instead.`);
+    throw new Error(
+      `A user with email ${data.email} already exists — add them from the picker above instead.`,
+    );
   }
 
   const setupToken = createSetupToken();
@@ -100,7 +112,12 @@ export async function createUserAndAddToProject(input: CreateUserAndAddToProject
     });
 
     const membership = await tx.projectMember.create({
-      data: { projectId: data.projectId, userId: user.id, role: data.role, trade: data.trade },
+      data: {
+        projectId: data.projectId,
+        userId: user.id,
+        role: data.role,
+        trade: data.trade,
+      },
     });
 
     await tx.auditLog.create({

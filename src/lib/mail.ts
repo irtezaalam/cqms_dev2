@@ -1,13 +1,21 @@
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
 const domain = process.env.NEXT_PUBLIC_APP_URL;
+
+function getResend() {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    throw new Error("Email service is not configured. Set RESEND_API_KEY before using email-based actions.");
+  }
+  return new Resend(apiKey);
+}
 
 /**
  * Sends a password reset link to a user.
  */
 export async function sendPasswordResetEmail(email: string, token: string) {
   const resetLink = `${domain}/login/reset-password?token=${token}`;
+  const resend = getResend();
 
   await resend.emails.send({
     from: "CQMS Auth <onboarding@resend.dev>",
@@ -31,6 +39,7 @@ export async function sendAccountRequestAdminNotification(data: {
   reason?: string;
 }) {
   const adminEmail = process.env.ADMIN_EMAIL || "admin@yourcompany.com";
+  const resend = getResend();
 
   await resend.emails.send({
     from: "CQMS System <onboarding@resend.dev>",

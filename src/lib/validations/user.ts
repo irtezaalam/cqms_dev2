@@ -25,4 +25,6 @@ export const createUserAndAddToProjectSchema = z.object({
   projectId: z.string().cuid(),
   trade: z.string().trim().max(100).optional(),
 });
-export type CreateUserAndAddToProjectInput = z.infer<typeof createUserAndAddToProjectSchema>;
+export type CreateUserAndAddToProjectInput = z.infer<
+  typeof createUserAndAddToProjectSchema
+>;

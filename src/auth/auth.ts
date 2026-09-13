@@ -1,9 +1,9 @@
-import NextAuth from "next-auth";
-import Credentials from "next-auth/providers/credentials";
-import bcrypt from "bcryptjs";
+import { authConfig } from "@/auth/auth.config";
 import { prisma } from "@/lib/prisma";
 import { loginSchema } from "@/lib/validations/auth";
-import { authConfig } from "@/auth/auth.config";
+import bcrypt from "bcryptjs";
+import NextAuth from "next-auth";
+import Credentials from "next-auth/providers/credentials";
 
 /**
  * Full Auth.js config — Node runtime only (imports Prisma + bcryptjs).
@@ -32,7 +32,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         if (!user.passwordHash) return null;
 
-        const passwordsMatch = await bcrypt.compare(password, user.passwordHash);
+        const passwordsMatch = await bcrypt.compare(
+          password,
+          user.passwordHash,
+        );
         if (!passwordsMatch) return null;
 
         return {

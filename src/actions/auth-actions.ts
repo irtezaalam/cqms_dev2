@@ -203,7 +203,10 @@ export async function changePasswordAction(formData: FormData) {
     select: { passwordHash: true },
   });
 
-  if (!user?.passwordHash || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+  if (
+    !user?.passwordHash ||
+    !(await bcrypt.compare(currentPassword, user.passwordHash))
+  ) {
     return { error: "Current password is incorrect." };
   }
 
