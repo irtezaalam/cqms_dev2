@@ -142,6 +142,13 @@ enum NotificationType {
   ISSUE_CLOSED
 }
 
+enum LocationProposalStatus {
+  PENDING_VERIFICATION
+  APPROVED
+  REJECTED
+  MERGED
+}
+
 // ---------------------------------------------------------------------------
 // Core models
 // ---------------------------------------------------------------------------
@@ -156,29 +163,31 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  projectMemberships ProjectMember[]
-  inspectionsCreated Inspection[]      @relation("InspectionCreatedBy")
-  findingsCreated    Finding[]         @relation("FindingCreatedBy")
-  issuesAssigned     Issue[]           @relation("IssueAssignedPic")
-  correctiveActions  CorrectiveAction[] @relation("CorrectiveActionSubmittedBy")
-  comments           Comment[]         @relation("CommentAuthor")
-  timelineEvents     TimelineEvent[]   @relation("TimelineEventActor")
-  notifications      Notification[]    @relation("NotificationRecipient")
-  auditLogs          AuditLog[]        @relation("AuditLogActor")
-  attachmentsUploaded Attachment[]     @relation("AttachmentUploadedBy")
-  setupTokens        UserSetupToken[]
+  projectMemberships    ProjectMember[]
+  inspectionsCreated    Inspection[]       @relation("InspectionCreatedBy")
+  findingsCreated       Finding[]          @relation("FindingCreatedBy")
+  locationProposals     LocationProposal[] @relation("LocationProposalProposedBy")
+  locationVerifications LocationProposal[] @relation("LocationProposalVerifiedBy")
+  issuesAssigned        Issue[]            @relation("IssueAssignedPic")
+  correctiveActions     CorrectiveAction[] @relation("CorrectiveActionSubmittedBy")
+  comments              Comment[]          @relation("CommentAuthor")
+  timelineEvents        TimelineEvent[]    @relation("TimelineEventActor")
+  notifications         Notification[]     @relation("NotificationRecipient")
+  auditLogs             AuditLog[]         @relation("AuditLogActor")
+  attachmentsUploaded   Attachment[]       @relation("AttachmentUploadedBy")
+  setupTokens           UserSetupToken[]
 
   @@map("users")
 }
 
 model Project {
-  id          String   @id @default(cuid())
-  name        String
+  id                 String   @id @default(cuid())
+  name               String
   /// Short code used in every Inspection/Issue number — never the full
   /// project name. e.g. "Green Valley Tower" -> "GVT".
-  code        String   @unique
-  description String?
-  isArchived  Boolean  @default(false)
+  code               String   @unique
+  description        String?
+  isArchived         Boolean  @default(false)
   /// Configurable labels for the first four location-hierarchy tiers,
   /// set at project creation and renameable any time via
   /// updateProjectLocationLabels() — e.g. a residential tower might use
@@ -186,18 +195,19 @@ model Project {
   /// same four slots "Building"/"Level"/"Wing"/"Grid". The actual VALUES
   /// within each tier (the specific blocks, specific floors, ...) live in
   /// LocationNode, not here — these four columns are labels only.
-  locationTier1Label String @default("Block")
-  locationTier2Label String @default("Floor")
-  locationTier3Label String @default("Zone")
-  locationTier4Label String @default("Room")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  locationTier1Label String   @default("Block")
+  locationTier2Label String   @default("Floor")
+  locationTier3Label String   @default("Zone")
+  locationTier4Label String   @default("Room")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
-  members       ProjectMember[]
-  inspections   Inspection[]
-  issues        Issue[]
-  sequences     NumberSequence[]
-  locationNodes LocationNode[]
+  members           ProjectMember[]
+  inspections       Inspection[]
+  issues            Issue[]
+  sequences         NumberSequence[]
+  locationNodes     LocationNode[]
+  locationProposals LocationProposal[]
 
   @@map("projects")
 }
@@ -279,12 +289,44 @@ model LocationNode {
   parent   LocationNode?  @relation("LocationNodeHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
   children LocationNode[] @relation("LocationNodeHierarchy")
 
-  findings Finding[]
-  issues   Issue[]
+  findings                Finding[]
+  issues                  Issue[]
+  mergedLocationProposals LocationProposal[] @relation("LocationProposalMergedLocation")
 
   @@index([projectId, tier])
   @@index([parentId])
   @@map("location_nodes")
+}
+
+/// A QC-entered location that is intentionally kept outside the verified
+/// hierarchy until an authorized reviewer approves or maps it.
+model LocationProposal {
+  id                     String                 @id @default(cuid())
+  projectId              String
+  proposedById           String
+  verifiedById           String?
+  status                 LocationProposalStatus @default(PENDING_VERIFICATION)
+  tier1Name              String?
+  tier2Name              String?
+  tier3Name              String?
+  tier4Name              String?
+  locationDetail         String?
+  rejectionReason        String?
+  approvedLocationNodeId String?
+  createdAt              DateTime               @default(now())
+  verifiedAt             DateTime?
+  updatedAt              DateTime               @updatedAt
+
+  project              Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  proposedBy           User          @relation("LocationProposalProposedBy", fields: [proposedById], references: [id])
+  verifiedBy           User?         @relation("LocationProposalVerifiedBy", fields: [verifiedById], references: [id])
+  approvedLocationNode LocationNode? @relation("LocationProposalMergedLocation", fields: [approvedLocationNodeId], references: [id])
+  findings             Finding[]
+  issues               Issue[]
+
+  @@index([projectId, status])
+  @@index([proposedById])
+  @@map("location_proposals")
 }
 
 // ---------------------------------------------------------------------------
@@ -315,45 +357,48 @@ model Inspection {
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
 
-  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  createdBy   User      @relation("InspectionCreatedBy", fields: [createdById], references: [id])
-  findings    Finding[]
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User      @relation("InspectionCreatedBy", fields: [createdById], references: [id])
+  findings  Finding[]
   // Issues may also be created directly inside an inspection without a
   // finding in between — see Issue.inspectionId.
-  issues      Issue[]
+  issues    Issue[]
 
   @@index([projectId])
   @@map("inspections")
 }
 
 model Finding {
-  id            String      @id @default(cuid())
-  inspectionId  String
-  type          FindingType
-  description   String
-  category      String?
+  id                 String      @id @default(cuid())
+  inspectionId       String
+  type               FindingType
+  description        String
+  category           String?
   /// The deepest location tier the QC selected (Tier 1, 2, 3, or 4 — see
   /// LocationNode.tier). Nullable: location is optional for Observations,
   /// and even for Issues it's only enforced by logFinding()'s own business
   /// logic (minimum tier depth depends on the parent Inspection's
   /// workType), not by a NOT NULL constraint here.
-  locationNodeId String?
+  locationNodeId     String?
+  locationProposalId String?
   /// Tier 5: QC-entered free text for precise detail within the selected
   /// node (e.g. "Near Window 02"). Always optional, for both work types.
-  locationDetail String?
-  createdById   String
-  createdAt     DateTime    @default(now())
+  locationDetail     String?
+  createdById        String
+  createdAt          DateTime    @default(now())
 
-  inspection   Inspection    @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
-  createdBy    User          @relation("FindingCreatedBy", fields: [createdById], references: [id])
-  locationNode LocationNode? @relation(fields: [locationNodeId], references: [id])
-  attachments  Attachment[]
+  inspection       Inspection        @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  createdBy        User              @relation("FindingCreatedBy", fields: [createdById], references: [id])
+  locationNode     LocationNode?     @relation(fields: [locationNodeId], references: [id])
+  locationProposal LocationProposal? @relation(fields: [locationProposalId], references: [id])
+  attachments      Attachment[]
   /// Present only when this Observation-type finding was escalated, or when
   /// the finding type is ISSUE and an Issue was generated from it.
-  issue        Issue?
+  issue            Issue?
 
   @@index([inspectionId])
   @@index([locationNodeId])
+  @@index([locationProposalId])
   @@map("findings")
 }
 
@@ -362,15 +407,15 @@ model Finding {
 // ---------------------------------------------------------------------------
 
 model Issue {
-  id            String        @id @default(cuid())
+  id                         String                @id @default(cuid())
   /// e.g. GVT-QA-2026-001
-  number        String        @unique
-  projectId     String
-  inspectionId  String
+  number                     String                @unique
+  projectId                  String
+  inspectionId               String
   /// Nullable: an issue can be raised directly inside an inspection without
   /// going through a Finding first (per AGENTS.md "Inspection rules").
-  findingId     String?       @unique
-  category      String
+  findingId                  String?               @unique
+  category                   String
   /// Nullable: severity/assignedPicId/dueDate are deliberately NOT required
   /// at the moment a QC logs an issue in the field. A QC walking a site
   /// doesn't always know the right PIC yet, or what the SLA-driven due
@@ -380,32 +425,34 @@ model Issue {
   /// in later (by the same QC after the walk, or by someone else). See
   /// "needsTriage" logic wherever this is queried — an issue needs triage
   /// whenever any of these three is still null.
-  severity      IssueSeverity?
+  severity                   IssueSeverity?
   /// UNLIKE Finding.locationNodeId (optional — Observations don't require
   /// location), this is required: every Issue must have at least the
   /// minimum mandatory tier selected for its inspection's work type
   /// (Tier 1+2 for STRUCTURAL, all 4 for FINISHING) — enforced in
   /// logFinding()/createIssueRecord() via
   /// assertLocationMeetsMinimumTier() in src/lib/location-tree.ts.
-  locationNodeId String
+  locationNodeId             String?
+  locationProposalId         String?
   /// Tier 5: QC-entered free text for precise detail. Always optional.
-  locationDetail String?
+  locationDetail             String?
   /// New fields captured at issue logging:
-  rootCause RootCause @default(N_A)
-  rootCauseOther String?
-  accountableDepartment AccountableDepartment @default(N_A)
+  rootCause                  RootCause             @default(N_A)
+  rootCauseOther             String?
+  accountableDepartment      AccountableDepartment @default(N_A)
   accountableDepartmentOther String?
-  assignedPicId String?
-  dueDate       DateTime?
-  status        IssueStatus   @default(OPEN)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  closedAt      DateTime?
+  assignedPicId              String?
+  dueDate                    DateTime?
+  status                     IssueStatus           @default(OPEN)
+  createdAt                  DateTime              @default(now())
+  updatedAt                  DateTime              @updatedAt
+  closedAt                   DateTime?
 
   project           Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
   inspection        Inspection         @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
   finding           Finding?           @relation(fields: [findingId], references: [id])
-  locationNode      LocationNode       @relation(fields: [locationNodeId], references: [id])
+  locationNode      LocationNode?      @relation(fields: [locationNodeId], references: [id])
+  locationProposal  LocationProposal?  @relation(fields: [locationProposalId], references: [id])
   assignedPic       User?              @relation("IssueAssignedPic", fields: [assignedPicId], references: [id])
   correctiveActions CorrectiveAction[]
   comments          Comment[]
@@ -413,6 +460,7 @@ model Issue {
 
   @@index([projectId])
   @@index([locationNodeId])
+  @@index([locationProposalId])
   @@index([assignedPicId])
   @@index([status])
   @@map("issues")
@@ -472,14 +520,14 @@ model TimelineEvent {
 /// should be set; enforced in application code (see src/actions) rather
 /// than the DB, since Prisma has no native polymorphic relation.
 model Attachment {
-  id                 String          @id @default(cuid())
+  id                 String         @id @default(cuid())
   url                String
   type               AttachmentType
   uploadedById       String
   findingId          String?
   correctiveActionId String?
   commentId          String?
-  createdAt          DateTime        @default(now())
+  createdAt          DateTime       @default(now())
 
   uploadedBy       User              @relation("AttachmentUploadedBy", fields: [uploadedById], references: [id])
   finding          Finding?          @relation(fields: [findingId], references: [id], onDelete: Cascade)
@@ -518,7 +566,6 @@ model AuditLog {
   @@index([entityType, entityId])
   @@map("audit_logs")
 }
-
 
 model PasswordResetToken {
   id        String   @id @default(cuid())

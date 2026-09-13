@@ -7,6 +7,7 @@ import { assertPermission } from "@/lib/permissions";
 import { createIssueRecord } from "@/lib/issue-creation";
 import { parseInput } from "@/lib/parse-input";
 import { assertLocationMeetsMinimumTier } from "@/lib/location-tree";
+import { createLocationProposal, getProposedLocationTier } from "@/lib/location-proposals";
 import {
   logFindingSchema,
   editFindingSchema,
@@ -90,7 +91,18 @@ export async function logFinding(input: LogFindingInput) {
     resolvedLocationTier = node.tier;
   }
 
-  if (data.type === "ISSUE") {
+  if (data.locationNodeId && data.proposedLocation) {
+    throw new Error("Choose an existing location or enter a proposed location, not both.");
+  }
+  if (data.proposedLocation) {
+    assertPermission(role, "location:propose");
+    const proposedTier = getProposedLocationTier(data.proposedLocation);
+    if (data.type === "ISSUE") {
+      assertLocationMeetsMinimumTier(inspection.workType, proposedTier!);
+    }
+  }
+
+  if (data.type === "ISSUE" && !data.proposedLocation) {
     if (resolvedLocationTier === null) {
       throw new Error("A location must be selected before an issue can be logged.");
     }
@@ -98,6 +110,14 @@ export async function logFinding(input: LogFindingInput) {
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    const proposal = data.proposedLocation
+      ? await createLocationProposal(tx, {
+          projectId: inspection.projectId,
+          proposedById: user.id,
+          names: data.proposedLocation,
+          locationDetail: data.locationDetail,
+        })
+      : null;
     const finding = await tx.finding.create({
       data: {
         inspectionId: data.inspectionId,
@@ -105,6 +125,7 @@ export async function logFinding(input: LogFindingInput) {
         description: data.description,
         category: data.category,
         locationNodeId: data.locationNodeId,
+        locationProposalId: proposal?.id,
         locationDetail: data.locationDetail,
         createdById: user.id,
         attachments: {
@@ -130,7 +151,8 @@ export async function logFinding(input: LogFindingInput) {
       findingId: finding.id,
       category: data.category!,
       severity: data.severity,
-      locationNodeId: data.locationNodeId!,
+      locationNodeId: data.locationNodeId,
+      locationProposalId: proposal?.id,
       locationDetail: data.locationDetail,
       rootCause: data.rootCause,
       rootCauseOther: data.rootCauseOther,

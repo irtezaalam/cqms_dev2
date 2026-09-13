@@ -31,6 +31,8 @@ export const ACTIONS = [
   "issue:reassign",
   "corrective_action:submit",
   "project:manage", // create/edit projects, manage members
+  "location:propose",
+  "location:verify",
 ] as const;
 
 export type Action = (typeof ACTIONS)[number];
@@ -66,6 +68,7 @@ const PERMISSIONS: Record<Role, ReadonlyArray<Action>> = {
     "issue:reassign",
     "issue:approve_exception",
     "issue:reject_exception",
+    "location:propose",
   ],
   PIC: ["corrective_action:submit", "issue:comment", "issue:request_exception"],
   PROJECT_MANAGER: [], // monitoring only — read-only by design, no grants
@@ -79,12 +82,14 @@ const PERMISSIONS: Record<Role, ReadonlyArray<Action>> = {
     "issue:request_exception",
     "issue:approve_exception",
     "issue:reject_exception",
+    "location:propose",
     "issue:verify",
     "issue:close",
     "issue:reopen",
     "issue:reassign",
     "corrective_action:submit",
     "project:manage",
+    "location:verify",
   ],
 };
 

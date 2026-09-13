@@ -53,6 +53,7 @@ export async function getUserProjectsIncludingArchived(userId: string, globalRol
 const issueCardInclude = {
   assignedPic: { select: { name: true } },
   locationNode: locationNodeWithAncestors,
+  locationProposal: { select: { tier1Name: true, tier2Name: true, tier3Name: true, tier4Name: true, status: true } },
 } as const;
 
 export async function listIssuesForProjects(projectIds: string[], filter?: { status?: IssueStatus[] }) {
@@ -254,6 +255,7 @@ export async function getIssueDetail(issueId: string) {
       // PIC had a text description and no photos to work from.
       finding: { include: { attachments: true } },
       locationNode: locationNodeWithAncestors,
+      locationProposal: true,
       assignedPic: { select: { id: true, name: true } },
       correctiveActions: {
         orderBy: { createdAt: "desc" },

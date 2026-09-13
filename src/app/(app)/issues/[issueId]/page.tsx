@@ -78,7 +78,15 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ is
         </div>
         <h1 className="mt-2 font-display text-3xl font-bold tracking-wide">{issue.category}</h1>
         <p className="text-sm text-charcoal-600 dark:text-concrete-200/70">
-          <LocationBreadcrumb node={issue.locationNode} detail={issue.locationDetail} /> · Inspection{" "}
+          {issue.locationNode ? (
+            <LocationBreadcrumb node={issue.locationNode} detail={issue.locationDetail} />
+          ) : (
+            <span className="text-site-amber">
+              {[issue.locationProposal?.tier1Name, issue.locationProposal?.tier2Name, issue.locationProposal?.tier3Name, issue.locationProposal?.tier4Name]
+                .filter(Boolean)
+                .join(" / ")} · Pending verification
+            </span>
+          )} · Inspection{" "}
           <IdPlate>{issue.inspection.number}</IdPlate>
         </p>
       </div>

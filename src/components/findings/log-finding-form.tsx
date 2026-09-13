@@ -72,6 +72,13 @@ export function LogFindingForm({
   const [customTrade, setCustomTrade] = useState("");
   const [locationNodeId, setLocationNodeId] = useState<string | null>(null);
   const [locationTier, setLocationTier] = useState<number | null>(null);
+  const [isProposingLocation, setIsProposingLocation] = useState(false);
+  const [proposedLocation, setProposedLocation] = useState({
+    tier1Name: "",
+    tier2Name: "",
+    tier3Name: "",
+    tier4Name: "",
+  });
   const [locationDetail, setLocationDetail] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [severity, setSeverity] = useState<"CRITICAL" | "MAJOR" | "MINOR">("MAJOR");
@@ -123,7 +130,14 @@ export function LogFindingForm({
 
   const isIssue = type === "ISSUE";
   const requiredTier = minimumRequiredTier(workType);
-  const locationMeetsMinimum = locationTier !== null && locationTier >= requiredTier;
+  const proposedTier = [
+    proposedLocation.tier1Name,
+    proposedLocation.tier2Name,
+    proposedLocation.tier3Name,
+    proposedLocation.tier4Name,
+  ].reduce((deepest, name, index) => (name.trim() ? index + 1 : deepest), 0);
+  const selectedLocationTier = isProposingLocation ? proposedTier : locationTier;
+  const locationMeetsMinimum = selectedLocationTier !== null && selectedLocationTier >= requiredTier;
 
   const finalCategory =
     category === "Other"
@@ -158,7 +172,15 @@ export function LogFindingForm({
           type,
           description,
           category: finalCategory || undefined,
-          locationNodeId: locationNodeId ?? undefined,
+          locationNodeId: isProposingLocation ? undefined : locationNodeId ?? undefined,
+          proposedLocation: isProposingLocation
+            ? {
+                tier1Name: proposedLocation.tier1Name || undefined,
+                tier2Name: proposedLocation.tier2Name || undefined,
+                tier3Name: proposedLocation.tier3Name || undefined,
+                tier4Name: proposedLocation.tier4Name || undefined,
+              }
+            : undefined,
           locationDetail: locationDetail || undefined,
           photoUrls: photos,
           severity: isIssue ? severity : undefined,
@@ -175,6 +197,10 @@ export function LogFindingForm({
         setDescription("");
         setCategory("");
         setCustomTrade("");
+        setLocationNodeId(null);
+        setLocationTier(null);
+        setIsProposingLocation(false);
+        setProposedLocation({ tier1Name: "", tier2Name: "", tier3Name: "", tier4Name: "" });
         setLocationDetail("");
         setPhotos([]);
         setSeverity("MAJOR");
@@ -228,7 +254,21 @@ export function LogFindingForm({
             setLocationNodeId(id);
             setLocationTier(tier);
           }}
+          onProposeLocation={(location) => {
+            setIsProposingLocation(!!location);
+            setProposedLocation({
+              tier1Name: location?.tier1Name ?? "",
+              tier2Name: location?.tier2Name ?? "",
+              tier3Name: location?.tier3Name ?? "",
+              tier4Name: location?.tier4Name ?? "",
+            });
+          }}
         />
+        {isProposingLocation && (
+          <p className="mt-1 text-xs text-charcoal-500 dark:text-concrete-200/60">
+            This location will be saved as pending verification and will not change the verified hierarchy yet.
+          </p>
+        )}
         {isIssue && !locationMeetsMinimum && (
           <p className="mt-1 text-xs text-site-red">
             {workType === "FINISHING"

@@ -12,6 +12,14 @@ export interface IssueLocationNode {
   parent?: IssueLocationNode | null;
 }
 
+export interface PendingLocationProposal {
+  tier1Name: string | null;
+  tier2Name: string | null;
+  tier3Name: string | null;
+  tier4Name: string | null;
+  status: string;
+}
+
 export interface IssueCardData {
   id: string;
   number: string;
@@ -28,6 +36,7 @@ export interface IssueCardData {
     | "CLOSED"
     | "REOPENED";
   locationNode: IssueLocationNode | null;
+  locationProposal?: PendingLocationProposal | null;
   locationDetail?: string | null;
   /** null until triaged. */
   dueDate: Date | string | null;
@@ -60,7 +69,11 @@ export function IssueCard({ issue }: { issue: IssueCardData }) {
       </div>
       <p className="mt-2 font-medium text-charcoal-900 dark:text-concrete-100">{issue.category}</p>
       <p className="mt-0.5 text-sm text-charcoal-600 dark:text-concrete-200/70">
-        <LocationBreadcrumb node={issue.locationNode} detail={issue.locationDetail} />
+        {issue.locationNode ? (
+          <LocationBreadcrumb node={issue.locationNode} detail={issue.locationDetail} />
+        ) : (
+          <PendingLocationText proposal={issue.locationProposal} detail={issue.locationDetail} />
+        )}
       </p>
       <div className="mt-3 flex items-center justify-between text-sm">
         <SeverityBadge severity={issue.severity} />
@@ -77,5 +90,17 @@ export function IssueCard({ issue }: { issue: IssueCardData }) {
         PIC: {issue.assignedPic?.name ?? "Unassigned"}
       </p>
     </Link>
+  );
+}
+
+function PendingLocationText({ proposal, detail }: { proposal?: PendingLocationProposal | null; detail?: string | null }) {
+  const label = [proposal?.tier1Name, proposal?.tier2Name, proposal?.tier3Name, proposal?.tier4Name]
+    .filter(Boolean)
+    .join(" / ");
+  return (
+    <span>
+      {label || "Location pending"}{detail ? ` — ${detail}` : ""}
+      <span className="ml-2 font-medium text-site-amber">Pending verification</span>
+    </span>
   );
 }

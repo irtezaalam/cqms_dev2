@@ -34,7 +34,8 @@ export async function createIssueRecord(
    findingId: string;
    category: string;
    severity?: IssueSeverity;
-   locationNodeId: string;
+  locationNodeId?: string;
+  locationProposalId?: string;
    locationDetail?: string;
    rootCause?: RootCause;
    rootCauseOther?: string;
@@ -56,6 +57,7 @@ export async function createIssueRecord(
       category: params.category,
       severity: params.severity,
       locationNodeId: params.locationNodeId,
+      locationProposalId: params.locationProposalId,
       locationDetail: params.locationDetail,
       // persisted root cause / accountable department
       rootCause: params.rootCause ?? "N_A",

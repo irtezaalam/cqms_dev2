@@ -37,7 +37,11 @@ export function IssueTable({ issues }: { issues: IssueCardData[] }) {
                   <SeverityBadge severity={issue.severity} />
                 </td>
                 <td className="px-4 py-3 text-charcoal-600 dark:text-concrete-200/70">
-                  <LocationBreadcrumb node={issue.locationNode} detail={issue.locationDetail} />
+                  {issue.locationNode ? (
+                    <LocationBreadcrumb node={issue.locationNode} detail={issue.locationDetail} />
+                  ) : (
+                    <span className="text-site-amber">Pending location verification</span>
+                  )}
                 </td>
                 <td className="px-4 py-3">{issue.assignedPic?.name ?? "Unassigned"}</td>
                 <td className={cn(overdue && "font-semibold text-site-red")}>

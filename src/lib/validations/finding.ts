@@ -20,6 +20,12 @@ export const logFindingSchema = z
     description: z.string().trim().min(3, "Description is too short").max(2000),
     category: z.string().trim().max(100).optional(),
     locationNodeId: z.string().cuid().optional(),
+    proposedLocation: z.object({
+      tier1Name: z.string().trim().max(100).optional(),
+      tier2Name: z.string().trim().max(100).optional(),
+      tier3Name: z.string().trim().max(100).optional(),
+      tier4Name: z.string().trim().max(100).optional(),
+    }).optional(),
     // Tier 5 — always optional, for both work types.
     locationDetail: z.string().trim().max(200).optional(),
     // 🎯 Replaced z.string().url() with photoUrlSchema
