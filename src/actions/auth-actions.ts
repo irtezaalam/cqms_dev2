@@ -3,6 +3,7 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/session";
 import {
   sendPasswordResetEmail,
   sendAccountRequestAdminNotification,
@@ -123,4 +124,48 @@ export async function resetPasswordAction(formData: FormData) {
   return {
     success: true,
   };
+}
+
+/** Action: Change the signed-in user's password. */
+export async function changePasswordAction(formData: FormData) {
+  const currentPassword = formData.get("currentPassword");
+  const newPassword = formData.get("newPassword");
+  const confirmPassword = formData.get("confirmPassword");
+
+  if (
+    typeof currentPassword !== "string" ||
+    typeof newPassword !== "string" ||
+    typeof confirmPassword !== "string"
+  ) {
+    return { error: "All password fields are required." };
+  }
+
+  const passwordValidation = validatePassword(newPassword);
+  if (passwordValidation) return { error: passwordValidation };
+
+  if (newPassword !== confirmPassword) {
+    return { error: "New passwords do not match." };
+  }
+
+  if (currentPassword === newPassword) {
+    return { error: "New password must be different from your current password." };
+  }
+
+  const currentUser = await requireUser();
+  const user = await prisma.user.findUnique({
+    where: { id: currentUser.id },
+    select: { passwordHash: true },
+  });
+
+  if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+    return { error: "Current password is incorrect." };
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  await prisma.user.update({
+    where: { id: currentUser.id },
+    data: { passwordHash },
+  });
+
+  return { success: true };
 }

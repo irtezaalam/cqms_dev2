@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LayoutDashboard, AlertTriangle, FolderKanban, Users, History } from "lucide-react";
+import { LayoutDashboard, AlertTriangle, FolderKanban, Users, History, Settings } from "lucide-react";
 import type { Role } from "@prisma/client";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { SignOutButton } from "@/components/layout/sign-out-button";
@@ -12,6 +12,7 @@ const NAV: Array<{ href: string; label: string; icon: typeof LayoutDashboard; ro
   { href: "/issues", label: "Issues", icon: AlertTriangle },
   { href: "/admin/users", label: "Users", icon: Users, roles: ["ADMIN"] },
   { href: "/admin/audit-log", label: "Audit log", icon: History, roles: ["ADMIN"] },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 /** Desktop-only sidebar (hidden below md — bottom nav takes over on mobile, see MobileNav). */

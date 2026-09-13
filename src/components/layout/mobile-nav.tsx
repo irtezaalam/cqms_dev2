@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, AlertTriangle, FolderKanban, Camera } from "lucide-react";
+import { LayoutDashboard, AlertTriangle, FolderKanban, Camera, Settings } from "lucide-react";
 import type { Role } from "@prisma/client";
 import { cn } from "@/lib/utils";
 
@@ -10,6 +10,7 @@ const TABS = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard },
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/issues", label: "Issues", icon: AlertTriangle },
+  { href: "/settings", label: "Settings", icon: Settings },
 ];
 
 /**
