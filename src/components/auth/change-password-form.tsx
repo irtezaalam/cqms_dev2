@@ -34,7 +34,10 @@ export function ChangePasswordForm() {
   return (
     <form onSubmit={handleSubmit} className="max-w-lg space-y-5">
       <div>
-        <label htmlFor="currentPassword" className="mb-1 block text-sm font-medium text-charcoal-700 dark:text-concrete-100">
+        <label
+          htmlFor="currentPassword"
+          className="mb-1 block text-sm font-medium text-charcoal-700 dark:text-concrete-100"
+        >
           Current password
         </label>
         <div className="relative">
@@ -48,12 +51,18 @@ export function ChangePasswordForm() {
             disabled={isPending}
             className="pr-10"
           />
-          <PasswordVisibilityButton visible={showPasswords} onClick={() => setShowPasswords((visible) => !visible)} />
+          <PasswordVisibilityButton
+            visible={showPasswords}
+            onClick={() => setShowPasswords((visible) => !visible)}
+          />
         </div>
       </div>
 
       <div>
-        <label htmlFor="newPassword" className="mb-1 block text-sm font-medium text-charcoal-700 dark:text-concrete-100">
+        <label
+          htmlFor="newPassword"
+          className="mb-1 block text-sm font-medium text-charcoal-700 dark:text-concrete-100"
+        >
           New password
         </label>
         <div className="relative">
@@ -68,7 +77,10 @@ export function ChangePasswordForm() {
             disabled={isPending}
             className="pr-10"
           />
-          <PasswordVisibilityButton visible={showPasswords} onClick={() => setShowPasswords((visible) => !visible)} />
+          <PasswordVisibilityButton
+            visible={showPasswords}
+            onClick={() => setShowPasswords((visible) => !visible)}
+          />
         </div>
         <p className="mt-1 text-xs text-charcoal-700/60 dark:text-concrete-200/60">
           Use at least 8 characters.
@@ -76,7 +88,10 @@ export function ChangePasswordForm() {
       </div>
 
       <div>
-        <label htmlFor="confirmPassword" className="mb-1 block text-sm font-medium text-charcoal-700 dark:text-concrete-100">
+        <label
+          htmlFor="confirmPassword"
+          className="mb-1 block text-sm font-medium text-charcoal-700 dark:text-concrete-100"
+        >
           Confirm new password
         </label>
         <div className="relative">
@@ -91,19 +106,28 @@ export function ChangePasswordForm() {
             disabled={isPending}
             className="pr-10"
           />
-          <PasswordVisibilityButton visible={showPasswords} onClick={() => setShowPasswords((visible) => !visible)} />
+          <PasswordVisibilityButton
+            visible={showPasswords}
+            onClick={() => setShowPasswords((visible) => !visible)}
+          />
         </div>
       </div>
 
       {error && (
-        <div role="alert" className="flex items-start gap-2 rounded-md border border-site-red/20 bg-site-red/10 p-3 text-sm text-site-red">
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-site-red/20 bg-site-red/10 p-3 text-sm text-site-red"
+        >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {success && (
-        <div role="status" className="flex items-start gap-2 rounded-md border border-site-green/20 bg-site-green/10 p-3 text-sm text-site-green">
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-md border border-site-green/20 bg-site-green/10 p-3 text-sm text-site-green"
+        >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
           <span>Password updated successfully.</span>
         </div>
@@ -116,7 +140,13 @@ export function ChangePasswordForm() {
   );
 }
 
-function PasswordVisibilityButton({ visible, onClick }: { visible: boolean; onClick: () => void }) {
+function PasswordVisibilityButton({
+  visible,
+  onClick,
+}: {
+  visible: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"

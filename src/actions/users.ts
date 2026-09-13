@@ -1,6 +1,6 @@
 "use server";
 
-import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
@@ -12,7 +12,18 @@ import {
   type CreateUserAndAddToProjectInput,
 } from "@/lib/validations/user";
 
-const SALT_ROUNDS = 12;
+const SETUP_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+
+function createSetupToken() {
+  const token = crypto.randomBytes(32).toString("hex");
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  return { token, tokenHash, expiresAt: new Date(Date.now() + SETUP_TOKEN_TTL_MS) };
+}
+
+function getSetupUrl(token: string) {
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "";
+  return `${baseUrl}/login/set-password?token=${encodeURIComponent(token)}`;
+}
 
 /** Admin-only: CQMS has no self-serve signup, so an Admin provisions every account. */
 export async function createUser(input: CreateUserInput) {
@@ -27,20 +38,26 @@ export async function createUser(input: CreateUserInput) {
     throw new Error(`A user with email ${data.email} already exists.`);
   }
 
-  const passwordHash = await bcrypt.hash(data.password, SALT_ROUNDS);
+  const setupToken = createSetupToken();
 
   const user = await prisma.user.create({
     data: {
       name: data.name,
       email: data.email,
       role: data.role,
-      passwordHash,
+      isActive: false,
+      setupTokens: {
+        create: {
+          tokenHash: setupToken.tokenHash,
+          expiresAt: setupToken.expiresAt,
+        },
+      },
     },
     select: { id: true, name: true, email: true, role: true, createdAt: true },
   });
 
   revalidatePath("/admin/users");
-  return user;
+  return { user, setupUrl: getSetupUrl(setupToken.token) };
 }
 
 /**
@@ -63,11 +80,22 @@ export async function createUserAndAddToProject(input: CreateUserAndAddToProject
     throw new Error(`A user with email ${data.email} already exists — add them from the picker above instead.`);
   }
 
-  const passwordHash = await bcrypt.hash(data.password, SALT_ROUNDS);
+  const setupToken = createSetupToken();
 
   const result = await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({
-      data: { name: data.name, email: data.email, role: data.role, passwordHash },
+      data: {
+        name: data.name,
+        email: data.email,
+        role: data.role,
+        isActive: false,
+        setupTokens: {
+          create: {
+            tokenHash: setupToken.tokenHash,
+            expiresAt: setupToken.expiresAt,
+          },
+        },
+      },
       select: { id: true, name: true, email: true, role: true },
     });
 
@@ -90,5 +118,5 @@ export async function createUserAndAddToProject(input: CreateUserAndAddToProject
 
   revalidatePath("/admin/users");
   revalidatePath(`/projects/${data.projectId}`);
-  return result;
+  return { ...result, setupUrl: getSetupUrl(setupToken.token) };
 }

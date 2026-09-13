@@ -1,10 +1,16 @@
 "use client";
 
+import { cn } from "@/lib/utils";
+import type { Role } from "@prisma/client";
+import {
+  AlertTriangle,
+  Camera,
+  FolderKanban,
+  LayoutDashboard,
+  Settings,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, AlertTriangle, FolderKanban, Camera, Settings } from "lucide-react";
-import type { Role } from "@prisma/client";
-import { cn } from "@/lib/utils";
 
 const TABS = [
   { href: "/dashboard", label: "Home", icon: LayoutDashboard },
@@ -37,7 +43,11 @@ export function MobileNav({ role }: { role: Role }) {
     return (
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 flex border-t border-charcoal-900/10 bg-white md:hidden dark:bg-charcoal-900 dark:border-white/10">
         {TABS.map((tab) => (
-          <NavTab key={tab.href} {...tab} active={pathname.startsWith(tab.href)} />
+          <NavTab
+            key={tab.href}
+            {...tab}
+            active={pathname.startsWith(tab.href)}
+          />
         ))}
       </nav>
     );
@@ -46,7 +56,11 @@ export function MobileNav({ role }: { role: Role }) {
   return (
     <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 flex border-t border-charcoal-900/10 bg-white md:hidden dark:bg-charcoal-900 dark:border-white/10">
       {TABS.slice(0, 2).map((tab) => (
-        <NavTab key={tab.href} {...tab} active={pathname.startsWith(tab.href)} />
+        <NavTab
+          key={tab.href}
+          {...tab}
+          active={pathname.startsWith(tab.href)}
+        />
       ))}
 
       <Link
@@ -60,7 +74,11 @@ export function MobileNav({ role }: { role: Role }) {
       </Link>
 
       {TABS.slice(2).map((tab) => (
-        <NavTab key={tab.href} {...tab} active={pathname.startsWith(tab.href)} />
+        <NavTab
+          key={tab.href}
+          {...tab}
+          active={pathname.startsWith(tab.href)}
+        />
       ))}
     </nav>
   );
@@ -82,7 +100,9 @@ function NavTab({
       href={href}
       className={cn(
         "flex flex-1 flex-col items-center gap-0.5 py-2.5 text-xs",
-        active ? "text-site-orange" : "text-charcoal-500 dark:text-concrete-200/60"
+        active
+          ? "text-site-orange"
+          : "text-charcoal-500 dark:text-concrete-200/60",
       )}
     >
       <Icon className="h-5 w-5" />

@@ -1,14 +1,14 @@
 "use server";
 
-import crypto from "crypto";
-import bcrypt from "bcryptjs";
+import {
+  sendAccountRequestAdminNotification,
+  sendPasswordResetEmail,
+} from "@/lib/mail";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
-import {
-  sendPasswordResetEmail,
-  sendAccountRequestAdminNotification,
-} from "@/lib/mail";
 import { validatePassword } from "@/lib/validations/password";
+import bcrypt from "bcryptjs";
+import crypto from "crypto";
 
 /**
  * Action: Request New Account (Mails Admin)
@@ -126,6 +126,50 @@ export async function resetPasswordAction(formData: FormData) {
   };
 }
 
+/** Action: Set the first password for an invited user. */
+export async function setInitialPasswordAction(formData: FormData) {
+  const token = formData.get("token");
+  const newPassword = formData.get("password");
+  const confirmPassword = formData.get("confirmPassword");
+
+  if (
+    typeof token !== "string" ||
+    typeof newPassword !== "string" ||
+    typeof confirmPassword !== "string"
+  ) {
+    return { error: "All password fields are required." };
+  }
+
+  const passwordValidation = validatePassword(newPassword);
+  if (passwordValidation) return { error: passwordValidation };
+  if (newPassword !== confirmPassword) {
+    return { error: "Passwords do not match." };
+  }
+
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  const setupToken = await prisma.userSetupToken.findUnique({
+    where: { tokenHash },
+  });
+
+  if (!setupToken || setupToken.usedAt || setupToken.expiresAt <= new Date()) {
+    return { error: "This setup link is invalid or has expired." };
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: setupToken.userId },
+      data: { passwordHash, isActive: true },
+    }),
+    prisma.userSetupToken.update({
+      where: { id: setupToken.id },
+      data: { usedAt: new Date() },
+    }),
+  ]);
+
+  return { success: true };
+}
+
 /** Action: Change the signed-in user's password. */
 export async function changePasswordAction(formData: FormData) {
   const currentPassword = formData.get("currentPassword");
@@ -148,7 +192,9 @@ export async function changePasswordAction(formData: FormData) {
   }
 
   if (currentPassword === newPassword) {
-    return { error: "New password must be different from your current password." };
+    return {
+      error: "New password must be different from your current password.",
+    };
   }
 
   const currentUser = await requireUser();
@@ -157,7 +203,7 @@ export async function changePasswordAction(formData: FormData) {
     select: { passwordHash: true },
   });
 
-  if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
+  if (!user?.passwordHash || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
     return { error: "Current password is incorrect." };
   }
 

@@ -150,7 +150,7 @@ model User {
   id           String   @id @default(cuid())
   name         String
   email        String   @unique
-  passwordHash String
+  passwordHash String?
   role         Role
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
@@ -166,6 +166,7 @@ model User {
   notifications      Notification[]    @relation("NotificationRecipient")
   auditLogs          AuditLog[]        @relation("AuditLogActor")
   attachmentsUploaded Attachment[]     @relation("AttachmentUploadedBy")
+  setupTokens        UserSetupToken[]
 
   @@map("users")
 }
@@ -527,4 +528,18 @@ model PasswordResetToken {
   createdAt DateTime @default(now())
 
   @@unique([email, token])
+}
+
+model UserSetupToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_setup_tokens")
 }
