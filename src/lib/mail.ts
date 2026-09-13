@@ -5,7 +5,9 @@ const domain = process.env.NEXT_PUBLIC_APP_URL;
 function getResend() {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
-    throw new Error("Email service is not configured. Set RESEND_API_KEY before using email-based actions.");
+    throw new Error(
+      "Email service is not configured. Set RESEND_API_KEY before using email-based actions.",
+    );
   }
   return new Resend(apiKey);
 }
