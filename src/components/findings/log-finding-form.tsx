@@ -1,15 +1,19 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
 import { logFinding } from "@/actions/findings";
+import { CameraCapture } from "@/components/camera/camera-capture";
+import {
+  LocationPicker,
+  type LocationChain,
+  type TierLabels,
+} from "@/components/locations/location-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
-import { CameraCapture } from "@/components/camera/camera-capture";
-import { LocationPicker, type TierLabels, type LocationChain } from "@/components/locations/location-picker";
-import { suggestedDueDate, toDateInputValue, SLA_DAYS } from "@/lib/sla";
+import { Textarea } from "@/components/ui/textarea";
 import { minimumRequiredTier } from "@/lib/location-tree";
+import { SLA_DAYS, suggestedDueDate, toDateInputValue } from "@/lib/sla";
+import { useRef, useState, useTransition } from "react";
 
 export interface PicOption {
   id: string;
@@ -81,7 +85,9 @@ export function LogFindingForm({
   });
   const [locationDetail, setLocationDetail] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
-  const [severity, setSeverity] = useState<"CRITICAL" | "MAJOR" | "MINOR">("MAJOR");
+  const [severity, setSeverity] = useState<"CRITICAL" | "MAJOR" | "MINOR">(
+    "MAJOR",
+  );
   const [rootCause, setRootCause] = useState<
     | "SUPERVISION_OF_ENGINEER"
     | "WORKMANSHIP"
@@ -104,13 +110,16 @@ export function LogFindingForm({
     | "OTHER"
     | "N_A"
   >("N_A");
-  const [accountableDepartmentOther, setAccountableDepartmentOther] = useState("");
+  const [accountableDepartmentOther, setAccountableDepartmentOther] =
+    useState("");
 
   // Select first PIC by default if picOptions are provided
   const defaultPicId = picOptions[0]?.id ?? DEFER_PIC;
   const [assignedPicId, setAssignedPicId] = useState(defaultPicId);
 
-  const [dueDate, setDueDate] = useState(toDateInputValue(suggestedDueDate("MAJOR")));
+  const [dueDate, setDueDate] = useState(
+    toDateInputValue(suggestedDueDate("MAJOR")),
+  );
   const [dueDateTouched, setDueDateTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastLogged, setLastLogged] = useState<string | null>(null);
@@ -136,8 +145,11 @@ export function LogFindingForm({
     proposedLocation.tier3Name,
     proposedLocation.tier4Name,
   ].reduce((deepest, name, index) => (name.trim() ? index + 1 : deepest), 0);
-  const selectedLocationTier = isProposingLocation ? proposedTier : locationTier;
-  const locationMeetsMinimum = selectedLocationTier !== null && selectedLocationTier >= requiredTier;
+  const selectedLocationTier = isProposingLocation
+    ? proposedTier
+    : locationTier;
+  const locationMeetsMinimum =
+    selectedLocationTier !== null && selectedLocationTier >= requiredTier;
 
   const finalCategory =
     category === "Other"
@@ -146,12 +158,19 @@ export function LogFindingForm({
         : ""
       : category;
 
-  const rootCauseReady = rootCause !== "OTHER" || rootCauseOther.trim().length > 0;
-  const accountableDepartmentReady = accountableDepartment !== "OTHER" || accountableDepartmentOther.trim().length > 0;
+  const rootCauseReady =
+    rootCause !== "OTHER" || rootCauseOther.trim().length > 0;
+  const accountableDepartmentReady =
+    accountableDepartment !== "OTHER" ||
+    accountableDepartmentOther.trim().length > 0;
 
   const canSubmit =
     description.trim().length >= 3 &&
-    (!isIssue || (finalCategory.length > 0 && locationMeetsMinimum && rootCauseReady && accountableDepartmentReady));
+    (!isIssue ||
+      (finalCategory.length > 0 &&
+        locationMeetsMinimum &&
+        rootCauseReady &&
+        accountableDepartmentReady));
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -159,11 +178,14 @@ export function LogFindingForm({
     setError(null);
 
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      setError("You're offline. This entry hasn't been saved — reconnect and submit again.");
+      setError(
+        "You're offline. This entry hasn't been saved — reconnect and submit again.",
+      );
       return;
     }
 
-    const picked = assignedPicId === DEFER_PIC ? undefined : assignedPicId || undefined;
+    const picked =
+      assignedPicId === DEFER_PIC ? undefined : assignedPicId || undefined;
 
     startTransition(async () => {
       try {
@@ -172,7 +194,9 @@ export function LogFindingForm({
           type,
           description,
           category: finalCategory || undefined,
-          locationNodeId: isProposingLocation ? undefined : locationNodeId ?? undefined,
+          locationNodeId: isProposingLocation
+            ? undefined
+            : (locationNodeId ?? undefined),
           proposedLocation: isProposingLocation
             ? {
                 tier1Name: proposedLocation.tier1Name || undefined,
@@ -185,14 +209,22 @@ export function LogFindingForm({
           photoUrls: photos,
           severity: isIssue ? severity : undefined,
           rootCause: isIssue ? rootCause : undefined,
-          rootCauseOther: isIssue && rootCause === "OTHER" ? rootCauseOther : undefined,
+          rootCauseOther:
+            isIssue && rootCause === "OTHER" ? rootCauseOther : undefined,
           accountableDepartment: isIssue ? accountableDepartment : undefined,
-          accountableDepartmentOther: isIssue && accountableDepartment === "OTHER" ? accountableDepartmentOther : undefined,
+          accountableDepartmentOther:
+            isIssue && accountableDepartment === "OTHER"
+              ? accountableDepartmentOther
+              : undefined,
           assignedPicId: isIssue ? picked : undefined,
           dueDate: isIssue && dueDate ? new Date(dueDate) : undefined,
         });
 
-        setLastLogged(result.issue ? `Issue ${result.issue.number} logged.` : "Observation logged.");
+        setLastLogged(
+          result.issue
+            ? `Issue ${result.issue.number} logged.`
+            : "Observation logged.",
+        );
         setType("ISSUE");
         setDescription("");
         setCategory("");
@@ -200,7 +232,12 @@ export function LogFindingForm({
         setLocationNodeId(null);
         setLocationTier(null);
         setIsProposingLocation(false);
-        setProposedLocation({ tier1Name: "", tier2Name: "", tier3Name: "", tier4Name: "" });
+        setProposedLocation({
+          tier1Name: "",
+          tier2Name: "",
+          tier3Name: "",
+          tier4Name: "",
+        });
         setLocationDetail("");
         setPhotos([]);
         setSeverity("MAJOR");
@@ -215,7 +252,9 @@ export function LogFindingForm({
         formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       } catch (err) {
         setLastLogged(null);
-        setError(err instanceof Error ? err.message : "Could not log this finding.");
+        setError(
+          err instanceof Error ? err.message : "Could not log this finding.",
+        );
       }
     });
   }
@@ -229,8 +268,16 @@ export function LogFindingForm({
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium">Log a finding</p>
         <div className="flex gap-1">
-          <TypeButton active={type === "OBSERVATION"} onClick={() => set(setType, "OBSERVATION")} label="Observation" />
-          <TypeButton active={type === "ISSUE"} onClick={() => set(setType, "ISSUE")} label="Issue" />
+          <TypeButton
+            active={type === "OBSERVATION"}
+            onClick={() => set(setType, "OBSERVATION")}
+            label="Observation"
+          />
+          <TypeButton
+            active={type === "ISSUE"}
+            onClick={() => set(setType, "ISSUE")}
+            label="Issue"
+          />
         </div>
       </div>
 
@@ -266,7 +313,8 @@ export function LogFindingForm({
         />
         {isProposingLocation && (
           <p className="mt-1 text-xs text-charcoal-500 dark:text-concrete-200/60">
-            This location will be saved as pending verification and will not change the verified hierarchy yet.
+            This location will be saved as pending verification and will not
+            change the verified hierarchy yet.
           </p>
         )}
         {isIssue && !locationMeetsMinimum && (
@@ -288,7 +336,10 @@ export function LogFindingForm({
         <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
           Work Trade {isIssue && <span className="text-site-red">*</span>}
         </label>
-        <Select value={category} onChange={(e) => set(setCategory, e.target.value)}>
+        <Select
+          value={category}
+          onChange={(e) => set(setCategory, e.target.value)}
+        >
           <option value="" disabled>
             Select Work Trade
           </option>
@@ -315,7 +366,12 @@ export function LogFindingForm({
             <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
               Severity
             </label>
-            <Select value={severity} onChange={(e) => handleSeverityChange(e.target.value as typeof severity)}>
+            <Select
+              value={severity}
+              onChange={(e) =>
+                handleSeverityChange(e.target.value as typeof severity)
+              }
+            >
               <option value="CRITICAL">Critical</option>
               <option value="MAJOR">Major</option>
               <option value="MINOR">Minor</option>
@@ -325,7 +381,10 @@ export function LogFindingForm({
             <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
               Assigned PIC
             </label>
-            <Select value={assignedPicId} onChange={(e) => set(setAssignedPicId, e.target.value)}>
+            <Select
+              value={assignedPicId}
+              onChange={(e) => set(setAssignedPicId, e.target.value)}
+            >
               {picOptions.map((pic) => (
                 <option key={pic.id} value={pic.id}>
                   {pic.trade ? `${pic.name} — ${pic.trade}` : pic.name}
@@ -353,7 +412,9 @@ export function LogFindingForm({
                 }
               }}
             >
-              <option value="SUPERVISION_OF_ENGINEER">Supervision of Engineer</option>
+              <option value="SUPERVISION_OF_ENGINEER">
+                Supervision of Engineer
+              </option>
               <option value="WORKMANSHIP">Workmanship</option>
               <option value="WORK_SEQUENCE_BREAK">Work Sequence Break</option>
               <option value="DESIGN_ISSUE">Design Issue</option>
@@ -389,7 +450,9 @@ export function LogFindingForm({
               <option value="CONSTRUCTION">Construction</option>
               <option value="MEP">MEP</option>
               <option value="CONTRACT_MANAGEMENT">Contract Management</option>
-              <option value="SUPPLY_CHAIN_MANAGEMENT">Supply Chain Management</option>
+              <option value="SUPPLY_CHAIN_MANAGEMENT">
+                Supply Chain Management
+              </option>
               <option value="DESIGN_EXECUTION">Design Execution</option>
               <option value="CUSTOMER_EXPERIENCE">Customer Experience</option>
               <option value="OTHER">Other</option>
@@ -398,7 +461,9 @@ export function LogFindingForm({
             {accountableDepartment === "OTHER" && (
               <Input
                 value={accountableDepartmentOther}
-                onChange={(e) => set(setAccountableDepartmentOther, e.target.value)}
+                onChange={(e) =>
+                  set(setAccountableDepartmentOther, e.target.value)
+                }
                 placeholder="Specify accountable department"
                 className="mt-2"
               />
@@ -425,7 +490,10 @@ export function LogFindingForm({
                     type="button"
                     onClick={() => {
                       setDueDateTouched(false);
-                      set(setDueDate, toDateInputValue(suggestedDueDate(severity)));
+                      set(
+                        setDueDate,
+                        toDateInputValue(suggestedDueDate(severity)),
+                      );
                     }}
                     className="underline"
                   >
@@ -442,13 +510,19 @@ export function LogFindingForm({
 
       <CameraCapture
         projectId={projectId}
-        category={finalCategory.trim() ? finalCategory.toLowerCase().replace(/\s+/g, "-") : "findings"}
+        category={
+          finalCategory.trim()
+            ? finalCategory.toLowerCase().replace(/\s+/g, "-")
+            : "findings"
+        }
         value={photos}
         onChange={(urls) => set(setPhotos, urls)}
       />
 
       {error && <p className="text-sm text-site-red">{error}</p>}
-      {lastLogged && !error && <p className="text-sm text-site-green">{lastLogged}</p>}
+      {lastLogged && !error && (
+        <p className="text-sm text-site-green">{lastLogged}</p>
+      )}
 
       <Button type="submit" disabled={isPending || !canSubmit}>
         {isPending ? "Logging…" : isIssue ? "Log issue" : "Log observation"}

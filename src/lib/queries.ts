@@ -25,7 +25,10 @@ const locationNodeWithAncestors = {
 
 export async function getUserProjects(userId: string, globalRole: string) {
   if (globalRole === "ADMIN") {
-    return prisma.project.findMany({ where: { isArchived: false }, orderBy: { name: "asc" } });
+    return prisma.project.findMany({
+      where: { isArchived: false },
+      orderBy: { name: "asc" },
+    });
   }
   return prisma.project.findMany({
     where: { isArchived: false, members: { some: { userId } } },
@@ -40,9 +43,14 @@ export async function getUserProjects(userId: string, globalRole: string) {
  * permanently invisible in the UI even though the data — and every issue
  * and inspection under it — still exists.
  */
-export async function getUserProjectsIncludingArchived(userId: string, globalRole: string) {
+export async function getUserProjectsIncludingArchived(
+  userId: string,
+  globalRole: string,
+) {
   if (globalRole === "ADMIN") {
-    return prisma.project.findMany({ orderBy: [{ isArchived: "asc" }, { name: "asc" }] });
+    return prisma.project.findMany({
+      orderBy: [{ isArchived: "asc" }, { name: "asc" }],
+    });
   }
   return prisma.project.findMany({
     where: { members: { some: { userId } } },
@@ -53,10 +61,21 @@ export async function getUserProjectsIncludingArchived(userId: string, globalRol
 const issueCardInclude = {
   assignedPic: { select: { name: true } },
   locationNode: locationNodeWithAncestors,
-  locationProposal: { select: { tier1Name: true, tier2Name: true, tier3Name: true, tier4Name: true, status: true } },
+  locationProposal: {
+    select: {
+      tier1Name: true,
+      tier2Name: true,
+      tier3Name: true,
+      tier4Name: true,
+      status: true,
+    },
+  },
 } as const;
 
-export async function listIssuesForProjects(projectIds: string[], filter?: { status?: IssueStatus[] }) {
+export async function listIssuesForProjects(
+  projectIds: string[],
+  filter?: { status?: IssueStatus[] },
+) {
   return prisma.issue.findMany({
     where: {
       projectId: { in: projectIds },
@@ -90,9 +109,7 @@ export async function listIssuesNeedingAction(picId: string) {
       status: { in: ["OPEN", "IN_PROGRESS", "REOPENED", "EXCEPTION_REJECTED"] },
     },
     include: issueCardInclude,
-    orderBy: [
-      { dueDate: { sort: "asc", nulls: "last" } },
-    ],
+    orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }],
   });
 }
 
@@ -101,7 +118,13 @@ export async function listIssuesWaitingOnQc(picId: string) {
   return prisma.issue.findMany({
     where: {
       assignedPicId: picId,
-      status: { in: ["PENDING_VERIFICATION", "EXCEPTION_REQUESTED", "EXCEPTION_APPROVED"] },
+      status: {
+        in: [
+          "PENDING_VERIFICATION",
+          "EXCEPTION_REQUESTED",
+          "EXCEPTION_APPROVED",
+        ],
+      },
     },
     include: issueCardInclude,
     orderBy: { dueDate: { sort: "asc", nulls: "last" } },
@@ -122,27 +145,32 @@ export async function listIssuesNeedingTriage(projectIds: string[]) {
 }
 
 export async function getManagementDashboardStats(projectIds: string[]) {
-  const [total, open, closed, severity, byProject, needsTriage] = await Promise.all([
-    prisma.issue.count({ where: { projectId: { in: projectIds } } }),
-    prisma.issue.count({ where: { projectId: { in: projectIds }, status: { notIn: ["CLOSED"] } } }),
-    prisma.issue.count({ where: { projectId: { in: projectIds }, status: "CLOSED" } }),
-    prisma.issue.groupBy({
-      by: ["severity"],
-      where: { projectId: { in: projectIds } },
-      _count: { _all: true },
-    }),
-    prisma.issue.groupBy({
-      by: ["projectId"],
-      where: { projectId: { in: projectIds } },
-      _count: { _all: true },
-    }),
-    prisma.issue.count({
-      where: {
-        projectId: { in: projectIds },
-        OR: [{ severity: null }, { assignedPicId: null }, { dueDate: null }],
-      },
-    }),
-  ]);
+  const [total, open, closed, severity, byProject, needsTriage] =
+    await Promise.all([
+      prisma.issue.count({ where: { projectId: { in: projectIds } } }),
+      prisma.issue.count({
+        where: { projectId: { in: projectIds }, status: { notIn: ["CLOSED"] } },
+      }),
+      prisma.issue.count({
+        where: { projectId: { in: projectIds }, status: "CLOSED" },
+      }),
+      prisma.issue.groupBy({
+        by: ["severity"],
+        where: { projectId: { in: projectIds } },
+        _count: { _all: true },
+      }),
+      prisma.issue.groupBy({
+        by: ["projectId"],
+        where: { projectId: { in: projectIds } },
+        _count: { _all: true },
+      }),
+      prisma.issue.count({
+        where: {
+          projectId: { in: projectIds },
+          OR: [{ severity: null }, { assignedPicId: null }, { dueDate: null }],
+        },
+      }),
+    ]);
 
   // Fix 3: use UTC midnight so "overdue" is consistent with isOverdue() in
   // src/lib/utils.ts (which also uses UTC midnight). Using new Date() directly
@@ -158,30 +186,54 @@ export async function getManagementDashboardStats(projectIds: string[]) {
     },
   });
 
-  const severityCounts = { CRITICAL: 0, MAJOR: 0, MINOR: 0 } as Record<string, number>;
+  const severityCounts = { CRITICAL: 0, MAJOR: 0, MINOR: 0 } as Record<
+    string,
+    number
+  >;
   for (const row of severity) {
     if (row.severity === null) continue;
     severityCounts[row.severity] = row._count._all;
   }
 
-  return { total, open, closed, overdue, needsTriage, severityCounts, byProject };
+  return {
+    total,
+    open,
+    closed,
+    overdue,
+    needsTriage,
+    severityCounts,
+    byProject,
+  };
 }
 
 export async function getQcDashboardStats(projectIds: string[]) {
-  const [inspectionsCompleted, pendingVerification, issuesRaised, needsTriage] = await Promise.all([
-    prisma.inspection.count({ where: { projectId: { in: projectIds }, completedAt: { not: null } } }),
-    prisma.issue.count({ where: { projectId: { in: projectIds }, status: "PENDING_VERIFICATION" } }),
-    prisma.issue.count({ where: { projectId: { in: projectIds } } }),
-    prisma.issue.count({
-      where: {
-        projectId: { in: projectIds },
-        status: { not: "CLOSED" },
-        OR: [{ severity: null }, { assignedPicId: null }, { dueDate: null }],
-      },
-    }),
-  ]);
+  const [inspectionsCompleted, pendingVerification, issuesRaised, needsTriage] =
+    await Promise.all([
+      prisma.inspection.count({
+        where: { projectId: { in: projectIds }, completedAt: { not: null } },
+      }),
+      prisma.issue.count({
+        where: {
+          projectId: { in: projectIds },
+          status: "PENDING_VERIFICATION",
+        },
+      }),
+      prisma.issue.count({ where: { projectId: { in: projectIds } } }),
+      prisma.issue.count({
+        where: {
+          projectId: { in: projectIds },
+          status: { not: "CLOSED" },
+          OR: [{ severity: null }, { assignedPicId: null }, { dueDate: null }],
+        },
+      }),
+    ]);
 
-  return { inspectionsCompleted, pendingVerification, issuesRaised, needsTriage };
+  return {
+    inspectionsCompleted,
+    pendingVerification,
+    issuesRaised,
+    needsTriage,
+  };
 }
 
 /**
@@ -215,11 +267,15 @@ export async function getPicDashboardStats(picId: string) {
   todayEnd.setUTCHours(24, 0, 0, 0);
 
   const [assigned, dueToday, overdue, waitingOnQc] = await Promise.all([
-    prisma.issue.count({ where: { assignedPicId: picId, status: { not: "CLOSED" } } }),
+    prisma.issue.count({
+      where: { assignedPicId: picId, status: { not: "CLOSED" } },
+    }),
     prisma.issue.count({
       where: {
         assignedPicId: picId,
-        status: { in: ["OPEN", "IN_PROGRESS", "REOPENED", "EXCEPTION_REJECTED"] },
+        status: {
+          in: ["OPEN", "IN_PROGRESS", "REOPENED", "EXCEPTION_REJECTED"],
+        },
         // Half-open interval: exactly today, not before, not after. Separate
         // from overdue (dueDate < todayStart), so an issue can't appear in both.
         dueDate: { gte: todayStart, lt: todayEnd },
@@ -228,14 +284,22 @@ export async function getPicDashboardStats(picId: string) {
     prisma.issue.count({
       where: {
         assignedPicId: picId,
-        status: { in: ["OPEN", "IN_PROGRESS", "REOPENED", "EXCEPTION_REJECTED"] },
+        status: {
+          in: ["OPEN", "IN_PROGRESS", "REOPENED", "EXCEPTION_REJECTED"],
+        },
         dueDate: { lt: todayStart },
       },
     }),
     prisma.issue.count({
       where: {
         assignedPicId: picId,
-        status: { in: ["PENDING_VERIFICATION", "EXCEPTION_REQUESTED", "EXCEPTION_APPROVED"] },
+        status: {
+          in: [
+            "PENDING_VERIFICATION",
+            "EXCEPTION_REQUESTED",
+            "EXCEPTION_APPROVED",
+          ],
+        },
       },
     }),
   ]);
@@ -278,7 +342,11 @@ export async function getProjectPics(projectId: string) {
     where: { projectId, role: "PIC" },
     include: { user: { select: { id: true, name: true } } },
   });
-  return members.map((m) => ({ id: m.user.id, name: m.user.name, trade: m.trade }));
+  return members.map((m) => ({
+    id: m.user.id,
+    name: m.user.name,
+    trade: m.trade,
+  }));
 }
 
 export async function getInspectionDetail(inspectionId: string) {
@@ -294,7 +362,16 @@ export async function getInspectionDetail(inspectionId: string) {
         include: {
           attachments: true,
           locationNode: locationNodeWithAncestors,
-          issue: { select: { id: true, number: true, status: true, severity: true, assignedPicId: true, dueDate: true } },
+          issue: {
+            select: {
+              id: true,
+              number: true,
+              status: true,
+              severity: true,
+              assignedPicId: true,
+              dueDate: true,
+            },
+          },
         },
       },
       project: true,
@@ -335,7 +412,10 @@ export async function getIssueTrends(projectIds: string[], weeks = 8) {
   const issues = await prisma.issue.findMany({
     where: {
       projectId: { in: projectIds },
-      OR: [{ createdAt: { gte: windowStart } }, { closedAt: { gte: windowStart } }],
+      OR: [
+        { createdAt: { gte: windowStart } },
+        { closedAt: { gte: windowStart } },
+      ],
     },
     select: { createdAt: true, closedAt: true },
   });
@@ -345,11 +425,17 @@ export async function getIssueTrends(projectIds: string[], weeks = 8) {
     const start = new Date();
     start.setUTCHours(0, 0, 0, 0);
     start.setUTCDate(start.getUTCDate() - i * 7);
-    buckets.push({ weekStart: start.toISOString().slice(0, 10), created: 0, closed: 0 });
+    buckets.push({
+      weekStart: start.toISOString().slice(0, 10),
+      created: 0,
+      closed: 0,
+    });
   }
 
   function bucketIndexFor(date: Date): number | null {
-    const daysAgo = Math.floor((Date.now() - date.getTime()) / (1000 * 60 * 60 * 24));
+    const daysAgo = Math.floor(
+      (Date.now() - date.getTime()) / (1000 * 60 * 60 * 24),
+    );
     const weeksAgo = Math.floor(daysAgo / 7);
     const index = weeks - 1 - weeksAgo;
     return index >= 0 && index < weeks ? index : null;
@@ -387,19 +473,28 @@ export async function getIssueTrends(projectIds: string[], weeks = 8) {
 export async function getPicWorkloadRanking(projectIds: string[]) {
   const grouped = await prisma.issue.groupBy({
     by: ["assignedPicId"],
-    where: { projectId: { in: projectIds }, assignedPicId: { not: null }, status: { not: "CLOSED" } },
+    where: {
+      projectId: { in: projectIds },
+      assignedPicId: { not: null },
+      status: { not: "CLOSED" },
+    },
     _count: { _all: true },
   });
 
   if (grouped.length === 0) return [];
 
-  const picIds = grouped.map((g) => g.assignedPicId).filter((id): id is string => id !== null);
+  const picIds = grouped
+    .map((g) => g.assignedPicId)
+    .filter((id): id is string => id !== null);
 
   const todayStart = new Date();
   todayStart.setUTCHours(0, 0, 0, 0);
 
   const [users, overdueCounts] = await Promise.all([
-    prisma.user.findMany({ where: { id: { in: picIds } }, select: { id: true, name: true } }),
+    prisma.user.findMany({
+      where: { id: { in: picIds } },
+      select: { id: true, name: true },
+    }),
     prisma.issue.groupBy({
       by: ["assignedPicId"],
       where: {
@@ -413,7 +508,9 @@ export async function getPicWorkloadRanking(projectIds: string[]) {
   ]);
 
   const nameById = new Map(users.map((u) => [u.id, u.name]));
-  const overdueById = new Map(overdueCounts.map((o) => [o.assignedPicId, o._count._all]));
+  const overdueById = new Map(
+    overdueCounts.map((o) => [o.assignedPicId, o._count._all]),
+  );
 
   return grouped
     .map((g) => ({
@@ -444,7 +541,10 @@ export async function getQcActivityRanking(projectIds: string[]) {
   if (grouped.length === 0) return [];
 
   const userIds = grouped.map((g) => g.createdById);
-  const users = await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } });
+  const users = await prisma.user.findMany({
+    where: { id: { in: userIds } },
+    select: { id: true, name: true },
+  });
   const nameById = new Map(users.map((u) => [u.id, u.name]));
 
   return grouped
@@ -545,7 +645,11 @@ export async function getUsersWithMemberships(options?: { page?: number }) {
         isActive: true,
         createdAt: true,
         projectMemberships: {
-          select: { role: true, trade: true, project: { select: { id: true, name: true, code: true } } },
+          select: {
+            role: true,
+            trade: true,
+            project: { select: { id: true, name: true, code: true } },
+          },
         },
       },
     }),
@@ -570,4 +674,3 @@ export async function getUsersNotOnProject(projectId: string) {
     select: { id: true, name: true, email: true, role: true },
   });
 }
-

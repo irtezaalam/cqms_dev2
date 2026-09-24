@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
 import { getLocationChildren } from "@/actions/locations";
 import { Select } from "@/components/ui/select";
+import { useEffect, useState, useTransition } from "react";
 
 export interface TierLabels {
   tier1: string;
@@ -58,22 +58,32 @@ export function LocationPicker({
   tierLabels: TierLabels;
   initialChain?: LocationChain;
   onChange: (deepestNodeId: string | null, deepestTier: number | null) => void;
-  onProposeLocation?: (location: {
-    tier1Name?: string;
-    tier2Name?: string;
-    tier3Name?: string;
-    tier4Name?: string;
-  } | null) => void;
+  onProposeLocation?: (
+    location: {
+      tier1Name?: string;
+      tier2Name?: string;
+      tier3Name?: string;
+      tier4Name?: string;
+    } | null,
+  ) => void;
 }) {
   const [tier1Options, setTier1Options] = useState<Option[]>([]);
   const [tier2Options, setTier2Options] = useState<Option[]>([]);
   const [tier3Options, setTier3Options] = useState<Option[]>([]);
   const [tier4Options, setTier4Options] = useState<Option[]>([]);
 
-  const [tier1Id, setTier1Id] = useState<string | undefined>(initialChain?.tier1Id);
-  const [tier2Id, setTier2Id] = useState<string | undefined>(initialChain?.tier2Id);
-  const [tier3Id, setTier3Id] = useState<string | undefined>(initialChain?.tier3Id);
-  const [tier4Id, setTier4Id] = useState<string | undefined>(initialChain?.tier4Id);
+  const [tier1Id, setTier1Id] = useState<string | undefined>(
+    initialChain?.tier1Id,
+  );
+  const [tier2Id, setTier2Id] = useState<string | undefined>(
+    initialChain?.tier2Id,
+  );
+  const [tier3Id, setTier3Id] = useState<string | undefined>(
+    initialChain?.tier3Id,
+  );
+  const [tier4Id, setTier4Id] = useState<string | undefined>(
+    initialChain?.tier4Id,
+  );
   const [tier1Other, setTier1Other] = useState("");
   const [tier2Other, setTier2Other] = useState("");
   const [tier3Other, setTier3Other] = useState("");
@@ -94,20 +104,50 @@ export function LocationPicker({
   }, [tier1Id, tier2Id, tier3Id, tier4Id]);
 
   useEffect(() => {
-    const hasOther = tier1Id === OTHER_VALUE || tier2Id === OTHER_VALUE || tier3Id === OTHER_VALUE || tier4Id === OTHER_VALUE;
+    const hasOther =
+      tier1Id === OTHER_VALUE ||
+      tier2Id === OTHER_VALUE ||
+      tier3Id === OTHER_VALUE ||
+      tier4Id === OTHER_VALUE;
     if (!hasOther) {
       onProposeLocation?.(null);
       return;
     }
-    const optionName = (options: Option[], id: string | undefined) => options.find((option) => option.id === id)?.name;
+    const optionName = (options: Option[], id: string | undefined) =>
+      options.find((option) => option.id === id)?.name;
     onProposeLocation?.({
-      tier1Name: tier1Id === OTHER_VALUE ? tier1Other : optionName(tier1Options, tier1Id),
-      tier2Name: tier2Id === OTHER_VALUE ? tier2Other : optionName(tier2Options, tier2Id),
-      tier3Name: tier3Id === OTHER_VALUE ? tier3Other : optionName(tier3Options, tier3Id),
-      tier4Name: tier4Id === OTHER_VALUE ? tier4Other : optionName(tier4Options, tier4Id),
+      tier1Name:
+        tier1Id === OTHER_VALUE
+          ? tier1Other
+          : optionName(tier1Options, tier1Id),
+      tier2Name:
+        tier2Id === OTHER_VALUE
+          ? tier2Other
+          : optionName(tier2Options, tier2Id),
+      tier3Name:
+        tier3Id === OTHER_VALUE
+          ? tier3Other
+          : optionName(tier3Options, tier3Id),
+      tier4Name:
+        tier4Id === OTHER_VALUE
+          ? tier4Other
+          : optionName(tier4Options, tier4Id),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tier1Id, tier2Id, tier3Id, tier4Id, tier1Other, tier2Other, tier3Other, tier4Other, tier1Options, tier2Options, tier3Options, tier4Options]);
+  }, [
+    tier1Id,
+    tier2Id,
+    tier3Id,
+    tier4Id,
+    tier1Other,
+    tier2Other,
+    tier3Other,
+    tier4Other,
+    tier1Options,
+    tier2Options,
+    tier3Options,
+    tier4Options,
+  ]);
 
   // Fetch Tier 1 options once on mount, and cascade through the initial
   // chain (if provided — the sticky default from the last finding logged
@@ -115,16 +155,32 @@ export function LocationPicker({
   // together rather than only Tier 1 being ready on first paint.
   useEffect(() => {
     startTransition(async () => {
-      const t1 = await getLocationChildren({ projectId, tier: 1, parentId: null });
+      const t1 = await getLocationChildren({
+        projectId,
+        tier: 1,
+        parentId: null,
+      });
       setTier1Options(t1);
       if (initialChain?.tier1Id) {
-        const t2 = await getLocationChildren({ projectId, tier: 2, parentId: initialChain.tier1Id });
+        const t2 = await getLocationChildren({
+          projectId,
+          tier: 2,
+          parentId: initialChain.tier1Id,
+        });
         setTier2Options(t2);
         if (initialChain?.tier2Id) {
-          const t3 = await getLocationChildren({ projectId, tier: 3, parentId: initialChain.tier2Id });
+          const t3 = await getLocationChildren({
+            projectId,
+            tier: 3,
+            parentId: initialChain.tier2Id,
+          });
           setTier3Options(t3);
           if (initialChain?.tier3Id) {
-            const t4 = await getLocationChildren({ projectId, tier: 4, parentId: initialChain.tier3Id });
+            const t4 = await getLocationChildren({
+              projectId,
+              tier: 4,
+              parentId: initialChain.tier3Id,
+            });
             setTier4Options(t4);
           }
         }
@@ -152,7 +208,9 @@ export function LocationPicker({
       return;
     }
     startTransition(async () => {
-      setTier2Options(await getLocationChildren({ projectId, tier: 2, parentId: id }));
+      setTier2Options(
+        await getLocationChildren({ projectId, tier: 2, parentId: id }),
+      );
     });
   }
 
@@ -169,7 +227,9 @@ export function LocationPicker({
       return;
     }
     startTransition(async () => {
-      setTier3Options(await getLocationChildren({ projectId, tier: 3, parentId: id }));
+      setTier3Options(
+        await getLocationChildren({ projectId, tier: 3, parentId: id }),
+      );
     });
   }
 
@@ -182,7 +242,9 @@ export function LocationPicker({
       return;
     }
     startTransition(async () => {
-      setTier4Options(await getLocationChildren({ projectId, tier: 4, parentId: id }));
+      setTier4Options(
+        await getLocationChildren({ projectId, tier: 4, parentId: id }),
+      );
     });
   }
 
@@ -252,8 +314,14 @@ function TierSelect({
 }) {
   return (
     <div>
-      <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">{label}</label>
-      <Select value={value ?? ""} onChange={(e) => onChange(e.target.value)} disabled={disabled}>
+      <label className="mb-1 block text-xs font-medium text-charcoal-500 dark:text-concrete-200/60">
+        {label}
+      </label>
+      <Select
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+      >
         <option value="">{placeholder ?? `Select ${label}`}</option>
         {options.map((opt) => (
           <option key={opt.id} value={opt.id}>

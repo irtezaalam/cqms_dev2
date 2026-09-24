@@ -8,17 +8,29 @@ export type ProposedLocationNames = {
 };
 
 export function normalizeLocationName(value: string): string {
-  return value.toLowerCase().replace(/[\-_]+/g, " ").replace(/\s+/g, " ").trim();
+  return value
+    .toLowerCase()
+    .replace(/[\-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-export function getProposedLocationTier(names: ProposedLocationNames): number | null {
-  const values = [names.tier1Name, names.tier2Name, names.tier3Name, names.tier4Name];
+export function getProposedLocationTier(
+  names: ProposedLocationNames,
+): number | null {
+  const values = [
+    names.tier1Name,
+    names.tier2Name,
+    names.tier3Name,
+    names.tier4Name,
+  ];
   let deepest = 0;
   for (const [index, value] of values.entries()) {
     if (value?.trim()) deepest = index + 1;
   }
   for (let index = 0; index < deepest; index += 1) {
-    if (!values[index]?.trim()) throw new Error(`Tier ${index + 1} is required before Tier ${deepest}.`);
+    if (!values[index]?.trim())
+      throw new Error(`Tier ${index + 1} is required before Tier ${deepest}.`);
   }
   return deepest || null;
 }
@@ -30,7 +42,7 @@ export async function createLocationProposal(
     proposedById: string;
     names: ProposedLocationNames;
     locationDetail?: string;
-  }
+  },
 ) {
   const tier = getProposedLocationTier(params.names);
   if (!tier) throw new Error("At least one location tier is required.");
@@ -49,7 +61,12 @@ export async function createLocationProposal(
 }
 
 export function proposalLabel(proposal: ProposedLocationNames): string {
-  return [proposal.tier1Name, proposal.tier2Name, proposal.tier3Name, proposal.tier4Name]
+  return [
+    proposal.tier1Name,
+    proposal.tier2Name,
+    proposal.tier3Name,
+    proposal.tier4Name,
+  ]
     .filter(Boolean)
     .join(" → ");
 }

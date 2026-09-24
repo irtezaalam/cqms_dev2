@@ -1,36 +1,47 @@
-import { notFound } from "next/navigation";
-import { getIssueDetail, getProjectPics } from "@/lib/queries";
-import { requireProjectAccess } from "@/lib/session";
-import { IdPlate } from "@/components/ui/id-plate";
-import { SeverityBadge } from "@/components/issues/severity-badge";
-import { IssueStatusBadge } from "@/components/issues/issue-status-badge";
+import { CommentThread } from "@/components/comments/comment-thread";
+import { CorrectiveActionForm } from "@/components/corrective-actions/corrective-action-form";
+import { CorrectiveActionList } from "@/components/corrective-actions/corrective-action-list";
 import { IssueActions } from "@/components/issues/issue-actions";
+import { IssueStatusBadge } from "@/components/issues/issue-status-badge";
 import { ReassignPicControl } from "@/components/issues/reassign-pic-control";
+import { SeverityBadge } from "@/components/issues/severity-badge";
 import { TriageForm } from "@/components/issues/triage-form";
 import { LocationBreadcrumb } from "@/components/locations/location-breadcrumb";
-import { CorrectiveActionList } from "@/components/corrective-actions/corrective-action-list";
-import { CorrectiveActionForm } from "@/components/corrective-actions/corrective-action-form";
-import { CommentThread } from "@/components/comments/comment-thread";
-import { TimelineView } from "@/components/timeline/timeline-view";
 import { PhotoGallery } from "@/components/photo-gallery/photo-gallery";
-import { Card, CardHeader, CardBody } from "@/components/ui/card";
-import { formatDate, isOverdue, cn } from "@/lib/utils";
+import { TimelineView } from "@/components/timeline/timeline-view";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { IdPlate } from "@/components/ui/id-plate";
+import { getIssueDetail, getProjectPics } from "@/lib/queries";
+import { requireProjectAccess } from "@/lib/session";
+import { cn, formatDate, isOverdue } from "@/lib/utils";
+import { notFound } from "next/navigation";
 
-export default async function IssueDetailPage({ params }: { params: Promise<{ issueId: string }> }) {
+export default async function IssueDetailPage({
+  params,
+}: {
+  params: Promise<{ issueId: string }>;
+}) {
   const { issueId } = await params;
 
   const issue = await getIssueDetail(issueId);
   if (!issue) notFound();
 
   const { user, role } = await requireProjectAccess(issue.projectId);
-  const overdue = issue.status !== "CLOSED" && !!issue.dueDate && isOverdue(issue.dueDate);
+  const overdue =
+    issue.status !== "CLOSED" && !!issue.dueDate && isOverdue(issue.dueDate);
   const needsTriage = !issue.severity || !issue.assignedPicId || !issue.dueDate;
-  const canTriage = (role === "QC" || role === "ADMIN") && issue.status !== "CLOSED";
+  const canTriage =
+    (role === "QC" || role === "ADMIN") && issue.status !== "CLOSED";
   const canSubmitCorrectiveAction =
     !needsTriage &&
     (role === "ADMIN" || (role === "PIC" && issue.assignedPicId === user.id)) &&
-    ["OPEN", "IN_PROGRESS", "REOPENED", "EXCEPTION_REJECTED"].includes(issue.status);
-  const canReassign = (role === "QC" || role === "ADMIN") && issue.status !== "CLOSED" && !needsTriage;
+    ["OPEN", "IN_PROGRESS", "REOPENED", "EXCEPTION_REJECTED"].includes(
+      issue.status,
+    );
+  const canReassign =
+    (role === "QC" || role === "ADMIN") &&
+    issue.status !== "CLOSED" &&
+    !needsTriage;
   const picOptions = canTriage ? await getProjectPics(issue.projectId) : [];
 
   /**
@@ -47,7 +58,10 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ is
   let pendingCaId: string | null = null;
   for (const event of issue.timelineEvents) {
     const meta = event.metadata as Record<string, unknown> | null;
-    if (event.type === "CORRECTIVE_ACTION_SUBMITTED" && meta?.correctiveActionId) {
+    if (
+      event.type === "CORRECTIVE_ACTION_SUBMITTED" &&
+      meta?.correctiveActionId
+    ) {
       pendingCaId = String(meta.correctiveActionId);
     } else if (event.type === "VERIFICATION_COMPLETED" && pendingCaId && meta) {
       const note = meta.note;
@@ -76,34 +90,62 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ is
           <IdPlate>{issue.number}</IdPlate>
           <IssueStatusBadge status={issue.status} />
         </div>
-        <h1 className="mt-2 font-display text-3xl font-bold tracking-wide">{issue.category}</h1>
+        <h1 className="mt-2 font-display text-3xl font-bold tracking-wide">
+          {issue.category}
+        </h1>
         <p className="text-sm text-charcoal-600 dark:text-concrete-200/70">
           {issue.locationNode ? (
-            <LocationBreadcrumb node={issue.locationNode} detail={issue.locationDetail} />
+            <LocationBreadcrumb
+              node={issue.locationNode}
+              detail={issue.locationDetail}
+            />
           ) : (
             <span className="text-site-amber">
-              {[issue.locationProposal?.tier1Name, issue.locationProposal?.tier2Name, issue.locationProposal?.tier3Name, issue.locationProposal?.tier4Name]
+              {[
+                issue.locationProposal?.tier1Name,
+                issue.locationProposal?.tier2Name,
+                issue.locationProposal?.tier3Name,
+                issue.locationProposal?.tier4Name,
+              ]
                 .filter(Boolean)
-                .join(" / ")} · Pending verification
+                .join(" / ")}{" "}
+              · Pending verification
             </span>
-          )} · Inspection{" "}
-          <IdPlate>{issue.inspection.number}</IdPlate>
+          )}{" "}
+          · Inspection <IdPlate>{issue.inspection.number}</IdPlate>
         </p>
       </div>
 
       {/* Fix 9: show finding photos near the top so a PIC going to the location
           can see exactly what the QC photographed rather than trying to locate
           "the problem" from a text description alone. */}
-      {findingPhotos.length > 0 && (
-        <Card>
-          <CardHeader>
-            <h3 className="font-medium">Original inspection photos</h3>
-          </CardHeader>
-          <CardBody>
-            <PhotoGallery urls={findingPhotos.map((a) => a.url)} />
-          </CardBody>
-        </Card>
-      )}
+        {issue.finding && (
+          <Card>
+            <CardBody>
+              {issue.finding.description && (
+                <div>
+                  <p className="text-xs uppercase text-charcoal-500 dark:text-concrete-200/60">
+                    Finding Description
+                  </p>
+
+                  <p className="mt-2 whitespace-pre-wrap text-sm text-charcoal-800 dark:text-concrete-100">
+                    {issue.finding.description}
+                  </p>
+                </div>
+              )}
+
+              {findingPhotos.length > 0 && (
+                <div className="mt-5">
+                  <p className="mb-3 text-xs uppercase text-charcoal-500 dark:text-concrete-200/60">
+                    Original Inspection Photos
+                  </p>
+
+                  <PhotoGallery urls={findingPhotos.map((a) => a.url)} />
+                </div>
+              )}
+            </CardBody>
+          </Card>
+        )}
 
       {needsTriage && canTriage && (
         <TriageForm
@@ -117,32 +159,48 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ is
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Card className="p-4">
-          <p className="text-xs uppercase text-charcoal-500 dark:text-concrete-200/60">Severity</p>
+          <p className="text-xs uppercase text-charcoal-500 dark:text-concrete-200/60">
+            Severity
+          </p>
           <div className="mt-1">
             <SeverityBadge severity={issue.severity} />
           </div>
         </Card>
         <Card className="p-4">
-          <p className="text-xs uppercase text-charcoal-500 dark:text-concrete-200/60">Assigned PIC</p>
-          <p className="mt-1 font-medium">{issue.assignedPic?.name ?? "Unassigned"}</p>
+          <p className="text-xs uppercase text-charcoal-500 dark:text-concrete-200/60">
+            Assigned PIC
+          </p>
+          <p className="mt-1 font-medium">
+            {issue.assignedPic?.name ?? "Unassigned"}
+          </p>
           {canReassign && issue.assignedPic && picOptions.length > 0 && (
             <div className="mt-2">
-              <ReassignPicControl issueId={issue.id} currentPicId={issue.assignedPic.id} picOptions={picOptions} />
+              <ReassignPicControl
+                issueId={issue.id}
+                currentPicId={issue.assignedPic.id}
+                picOptions={picOptions}
+              />
             </div>
           )}
         </Card>
         <Card className="p-4">
-          <p className="text-xs uppercase text-charcoal-500 dark:text-concrete-200/60">Due date</p>
+          <p className="text-xs uppercase text-charcoal-500 dark:text-concrete-200/60">
+            Due date
+          </p>
           {issue.dueDate ? (
             <p className={cn("mt-1 font-medium", overdue && "text-site-red")}>
               {formatDate(issue.dueDate)} {overdue && "· Overdue"}
             </p>
           ) : (
-            <p className="mt-1 font-medium text-charcoal-500 dark:text-concrete-200/60">Not set yet</p>
+            <p className="mt-1 font-medium text-charcoal-500 dark:text-concrete-200/60">
+              Not set yet
+            </p>
           )}
         </Card>
         <Card className="p-4">
-          <p className="text-xs uppercase text-charcoal-500 dark:text-concrete-200/60">Project</p>
+          <p className="text-xs uppercase text-charcoal-500 dark:text-concrete-200/60">
+            Project
+          </p>
           <p className="mt-1 font-medium">{issue.project.name}</p>
         </Card>
       </div>
@@ -156,12 +214,9 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ is
         </CardBody>
       </Card>
 
-{canSubmitCorrectiveAction && (
-  <CorrectiveActionForm
-    issueId={issue.id}
-    projectId={issue.projectId}
-  />
-)}
+      {canSubmitCorrectiveAction && (
+        <CorrectiveActionForm issueId={issue.id} projectId={issue.projectId} />
+      )}
 
       <Card>
         <CardHeader>
@@ -193,7 +248,10 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ is
           <TimelineView
             events={issue.timelineEvents.map((event) => ({
               ...event,
-              metadata: (event.metadata ?? null) as Record<string, unknown> | null,
+              metadata: (event.metadata ?? null) as Record<
+                string,
+                unknown
+              > | null,
             }))}
           />
         </CardBody>

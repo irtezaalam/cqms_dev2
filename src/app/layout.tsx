@@ -1,24 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Barlow_Condensed, JetBrains_Mono } from "next/font/google";
+import { Montserrat, Open_Sans } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+// 1. Primary/Body Font: Open Sans
+const openSans = Open_Sans({
   subsets: ["latin"],
-  variable: "--font-inter",
+  weight: ["300", "400", "600", "700"],
+  variable: "--font-open-sans",
   display: "swap",
 });
 
-const barlowCondensed = Barlow_Condensed({
+// 2. Creative/Display Font: Montserrat
+const montserrat = Montserrat({
   subsets: ["latin"],
-  weight: ["600", "700"],
-  variable: "--font-barlow-condensed",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["500", "600"],
-  variable: "--font-jetbrains-mono",
+  weight: ["300", "400", "500", "700"],
+  variable: "--font-montserrat",
   display: "swap",
 });
 
@@ -36,8 +32,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${inter.variable} ${barlowCondensed.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-screen">{children}</body>
+    <html lang="en" className={`${openSans.variable} ${montserrat.variable}`}>
+      <body className="min-h-screen font-sans antialiased">{children}</body>
     </html>
   );
 }

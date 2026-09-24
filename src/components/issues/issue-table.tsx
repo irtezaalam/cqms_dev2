@@ -1,10 +1,10 @@
-import Link from "next/link";
-import { IdPlate } from "@/components/ui/id-plate";
-import { SeverityBadge } from "@/components/issues/severity-badge";
-import { IssueStatusBadge } from "@/components/issues/issue-status-badge";
-import { LocationBreadcrumb } from "@/components/locations/location-breadcrumb";
-import { formatDate, isOverdue, cn } from "@/lib/utils";
 import type { IssueCardData } from "@/components/issues/issue-card";
+import { IssueStatusBadge } from "@/components/issues/issue-status-badge";
+import { SeverityBadge } from "@/components/issues/severity-badge";
+import { LocationBreadcrumb } from "@/components/locations/location-breadcrumb";
+import { IdPlate } from "@/components/ui/id-plate";
+import { cn, formatDate, isOverdue } from "@/lib/utils";
+import Link from "next/link";
 
 /** Dense table view for issues — desktop / tablet default per "Table + Card view toggle". */
 export function IssueTable({ issues }: { issues: IssueCardData[] }) {
@@ -24,9 +24,15 @@ export function IssueTable({ issues }: { issues: IssueCardData[] }) {
         </thead>
         <tbody className="divide-y divide-charcoal-900/10 dark:divide-white/10">
           {issues.map((issue) => {
-            const overdue = issue.status !== "CLOSED" && !!issue.dueDate && isOverdue(issue.dueDate);
+            const overdue =
+              issue.status !== "CLOSED" &&
+              !!issue.dueDate &&
+              isOverdue(issue.dueDate);
             return (
-              <tr key={issue.id} className="hover:bg-charcoal-900/[0.02] dark:hover:bg-white/[0.03]">
+              <tr
+                key={issue.id}
+                className="hover:bg-charcoal-900/[0.02] dark:hover:bg-white/[0.03]"
+              >
                 <td className="px-4 py-3">
                   <Link href={`/issues/${issue.id}`}>
                     <IdPlate>{issue.number}</IdPlate>
@@ -38,14 +44,23 @@ export function IssueTable({ issues }: { issues: IssueCardData[] }) {
                 </td>
                 <td className="px-4 py-3 text-charcoal-600 dark:text-concrete-200/70">
                   {issue.locationNode ? (
-                    <LocationBreadcrumb node={issue.locationNode} detail={issue.locationDetail} />
+                    <LocationBreadcrumb
+                      node={issue.locationNode}
+                      detail={issue.locationDetail}
+                    />
                   ) : (
-                    <span className="text-site-amber">Pending location verification</span>
+                    <span className="text-site-amber">
+                      Pending location verification
+                    </span>
                   )}
                 </td>
-                <td className="px-4 py-3">{issue.assignedPic?.name ?? "Unassigned"}</td>
+                <td className="px-4 py-3">
+                  {issue.assignedPic?.name ?? "Unassigned"}
+                </td>
                 <td className={cn(overdue && "font-semibold text-site-red")}>
-                  <span className="px-4 py-3 block">{issue.dueDate ? formatDate(issue.dueDate) : "—"}</span>
+                  <span className="px-4 py-3 block">
+                    {issue.dueDate ? formatDate(issue.dueDate) : "—"}
+                  </span>
                 </td>
                 <td className="px-4 py-3">
                   <IssueStatusBadge status={issue.status} />

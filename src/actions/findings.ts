@@ -1,19 +1,22 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { createIssueRecord } from "@/lib/issue-creation";
+import {
+    createLocationProposal,
+    getProposedLocationTier,
+} from "@/lib/location-proposals";
+import { assertLocationMeetsMinimumTier } from "@/lib/location-tree";
+import { parseInput } from "@/lib/parse-input";
+import { assertPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireProjectRole } from "@/lib/session";
-import { assertPermission } from "@/lib/permissions";
-import { createIssueRecord } from "@/lib/issue-creation";
-import { parseInput } from "@/lib/parse-input";
-import { assertLocationMeetsMinimumTier } from "@/lib/location-tree";
-import { createLocationProposal, getProposedLocationTier } from "@/lib/location-proposals";
 import {
-  logFindingSchema,
-  editFindingSchema,
-  type LogFindingInput,
-  type EditFindingInput,
+    editFindingSchema,
+    logFindingSchema,
+    type EditFindingInput,
+    type LogFindingInput,
 } from "@/lib/validations/finding";
+import { revalidatePath } from "next/cache";
 
 /**
  * Logs a Finding, and — when type is "ISSUE" — the linked Issue, in a
@@ -64,7 +67,12 @@ export async function logFinding(input: LogFindingInput) {
   // is a normal, supported path now.
   if (data.type === "ISSUE" && data.assignedPicId) {
     const picMembership = await prisma.projectMember.findUnique({
-      where: { projectId_userId: { projectId: inspection.projectId, userId: data.assignedPicId } },
+      where: {
+        projectId_userId: {
+          projectId: inspection.projectId,
+          userId: data.assignedPicId,
+        },
+      },
       select: { role: true },
     });
     if (!picMembership || picMembership.role !== "PIC") {
@@ -84,7 +92,9 @@ export async function logFinding(input: LogFindingInput) {
   // sent a node it was actually shown.
   let resolvedLocationTier: number | null = null;
   if (data.locationNodeId) {
-    const node = await prisma.locationNode.findUniqueOrThrow({ where: { id: data.locationNodeId } });
+    const node = await prisma.locationNode.findUniqueOrThrow({
+      where: { id: data.locationNodeId },
+    });
     if (node.projectId !== inspection.projectId) {
       throw new Error("This location does not belong to the current project.");
     }
@@ -92,7 +102,9 @@ export async function logFinding(input: LogFindingInput) {
   }
 
   if (data.locationNodeId && data.proposedLocation) {
-    throw new Error("Choose an existing location or enter a proposed location, not both.");
+    throw new Error(
+      "Choose an existing location or enter a proposed location, not both.",
+    );
   }
   if (data.proposedLocation) {
     assertPermission(role, "location:propose");
@@ -104,7 +116,9 @@ export async function logFinding(input: LogFindingInput) {
 
   if (data.type === "ISSUE" && !data.proposedLocation) {
     if (resolvedLocationTier === null) {
-      throw new Error("A location must be selected before an issue can be logged.");
+      throw new Error(
+        "A location must be selected before an issue can be logged.",
+      );
     }
     assertLocationMeetsMinimumTier(inspection.workType, resolvedLocationTier);
   }
@@ -166,7 +180,9 @@ export async function logFinding(input: LogFindingInput) {
     return { finding, issue };
   });
 
-  revalidatePath(`/projects/${inspection.projectId}/inspections/${data.inspectionId}`);
+  revalidatePath(
+    `/projects/${inspection.projectId}/inspections/${data.inspectionId}`,
+  );
   if (result.issue) {
     revalidatePath(`/projects/${inspection.projectId}`);
     revalidatePath("/issues");
@@ -186,14 +202,19 @@ export async function editFinding(input: EditFindingInput) {
 
   const finding = await prisma.finding.findUniqueOrThrow({
     where: { id: data.findingId },
-    select: { inspectionId: true, inspection: { select: { projectId: true, completedAt: true } } },
+    select: {
+      inspectionId: true,
+      inspection: { select: { projectId: true, completedAt: true } },
+    },
   });
 
   const { user, role } = await requireProjectRole(finding.inspection.projectId);
   assertPermission(role, "finding:edit");
 
   if (finding.inspection.completedAt) {
-    throw new Error("This inspection is already marked complete — its findings can no longer be edited.");
+    throw new Error(
+      "This inspection is already marked complete — its findings can no longer be edited.",
+    );
   }
 
   const updated = await prisma.finding.update({
@@ -210,6 +231,8 @@ export async function editFinding(input: EditFindingInput) {
     },
   });
 
-  revalidatePath(`/projects/${finding.inspection.projectId}/inspections/${finding.inspectionId}`);
+  revalidatePath(
+    `/projects/${finding.inspection.projectId}/inspections/${finding.inspectionId}`,
+  );
   return updated;
 }

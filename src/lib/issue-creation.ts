@@ -1,8 +1,13 @@
-import type { Prisma, IssueSeverity, RootCause, AccountableDepartment } from "@prisma/client";
-import { nextNumber } from "@/lib/numbering";
-import { recordTimelineEvent } from "@/lib/timeline";
 import { recordAuditLog } from "@/lib/audit";
 import { notifyUser } from "@/lib/notifications";
+import { nextNumber } from "@/lib/numbering";
+import { recordTimelineEvent } from "@/lib/timeline";
+import type {
+    AccountableDepartment,
+    IssueSeverity,
+    Prisma,
+    RootCause,
+} from "@prisma/client";
 
 /**
  * Core "create an Issue row" logic: atomic numbering, the row itself, a
@@ -27,24 +32,24 @@ import { notifyUser } from "@/lib/notifications";
  * resolved and validated every field.
  */
 export async function createIssueRecord(
- tx: Prisma.TransactionClient,
- params: {
-   projectId: string;
-   inspectionId: string;
-   findingId: string;
-   category: string;
-   severity?: IssueSeverity;
-  locationNodeId?: string;
-  locationProposalId?: string;
-   locationDetail?: string;
-   rootCause?: RootCause;
-   rootCauseOther?: string;
-   accountableDepartment?: AccountableDepartment;
-   accountableDepartmentOther?: string;
-   assignedPicId?: string;
-   dueDate?: Date;
-   actorId: string;
- }
+  tx: Prisma.TransactionClient,
+  params: {
+    projectId: string;
+    inspectionId: string;
+    findingId: string;
+    category: string;
+    severity?: IssueSeverity;
+    locationNodeId?: string;
+    locationProposalId?: string;
+    locationDetail?: string;
+    rootCause?: RootCause;
+    rootCauseOther?: string;
+    accountableDepartment?: AccountableDepartment;
+    accountableDepartmentOther?: string;
+    assignedPicId?: string;
+    dueDate?: Date;
+    actorId: string;
+  },
 ) {
   const number = await nextNumber(tx, params.projectId, "ISSUE");
 
@@ -61,16 +66,23 @@ export async function createIssueRecord(
       locationDetail: params.locationDetail,
       // persisted root cause / accountable department
       rootCause: params.rootCause ?? "N_A",
-      rootCauseOther: params.rootCause === "OTHER" ? params.rootCauseOther?.trim() || null : null,
+      rootCauseOther:
+        params.rootCause === "OTHER"
+          ? params.rootCauseOther?.trim() || null
+          : null,
       accountableDepartment: params.accountableDepartment ?? "N_A",
-      accountableDepartmentOther: params.accountableDepartment === "OTHER" ? params.accountableDepartmentOther?.trim() || null : null,
+      accountableDepartmentOther:
+        params.accountableDepartment === "OTHER"
+          ? params.accountableDepartmentOther?.trim() || null
+          : null,
       assignedPicId: params.assignedPicId,
       dueDate: params.dueDate,
       status: "OPEN",
     },
   });
 
-  const needsTriage = !params.severity || !params.assignedPicId || !params.dueDate;
+  const needsTriage =
+    !params.severity || !params.assignedPicId || !params.dueDate;
 
   await recordTimelineEvent(tx, {
     issueId: created.id,
@@ -81,9 +93,13 @@ export async function createIssueRecord(
       severity: params.severity ?? null,
       needsTriage,
       rootCause: params.rootCause ?? null,
-      rootCauseOther: params.rootCause === "OTHER" ? params.rootCauseOther ?? null : null,
+      rootCauseOther:
+        params.rootCause === "OTHER" ? (params.rootCauseOther ?? null) : null,
       accountableDepartment: params.accountableDepartment ?? null,
-      accountableDepartmentOther: params.accountableDepartment === "OTHER" ? params.accountableDepartmentOther ?? null : null,
+      accountableDepartmentOther:
+        params.accountableDepartment === "OTHER"
+          ? (params.accountableDepartmentOther ?? null)
+          : null,
     },
   });
 
@@ -97,9 +113,13 @@ export async function createIssueRecord(
       severity: params.severity ?? null,
       needsTriage,
       rootCause: params.rootCause ?? null,
-      rootCauseOther: params.rootCause === "OTHER" ? params.rootCauseOther ?? null : null,
+      rootCauseOther:
+        params.rootCause === "OTHER" ? (params.rootCauseOther ?? null) : null,
       accountableDepartment: params.accountableDepartment ?? null,
-      accountableDepartmentOther: params.accountableDepartment === "OTHER" ? params.accountableDepartmentOther ?? null : null,
+      accountableDepartmentOther:
+        params.accountableDepartment === "OTHER"
+          ? (params.accountableDepartmentOther ?? null)
+          : null,
     },
   });
 

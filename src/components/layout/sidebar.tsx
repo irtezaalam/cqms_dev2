@@ -26,7 +26,12 @@ const NAV: Array<{
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/issues", label: "Issues", icon: AlertTriangle },
   { href: "/admin/users", label: "Users", icon: Users, roles: ["ADMIN"] },
-  { href: "/admin/location-proposals", label: "Location proposals", icon: FolderKanban, roles: ["ADMIN"] },
+  {
+    href: "/admin/location-proposals",
+    label: "Location proposals",
+    icon: FolderKanban,
+    roles: ["ADMIN"],
+  },
   {
     href: "/admin/audit-log",
     label: "Audit log",
