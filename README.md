@@ -30,23 +30,6 @@ not a real password policy (see the comment at the top of
 with its own PIC and one of three QCs shared across projects, matching a
 real-world team structure rather than a single obviously-fake demo project.
 
-| Role | Name | Email |
-|------|------|-------|
-| Admin | M Irteza Alam | irteza.alam@cqms.dev |
-| QC | Swapnil Das | swapnil.das@cqms.dev |
-| QC | Shaleh Mahmud Shakkwar | shaleh.shakkwar@cqms.dev |
-| QC | Md Abdullah Al Galib | abdullah.galib@cqms.dev |
-
-| Project | Code | PIC | QC |
-|---|---|---|---|
-| Edison Desdemona | DESD | A. F. M. Al-Mamun | Swapnil Das |
-| Edison Portia | PORT | Md. Kamruzzaman Mondal | Swapnil Das |
-| Edison Prospero | PROS | Md. Kamroul Hasan Shikder | Shaleh Mahmud Shakkwar |
-| Edison Iris | IRIS | Md. Shafiul | Shaleh Mahmud Shakkwar |
-| Edison Adriana | ADRI | Al Mamun Rana | Swapnil Das |
-| Edison Luxe Vista | LUXV | Md. Rumman Hossen | Md Abdullah Al Galib |
-| Edison Lavinia | LAVI | Chandan Kumar Sutradhar | Md Abdullah Al Galib |
-
 Each PIC's own email follows `firstname.lastname@cqms.dev`
 (`prisma/seed.ts` has the exact list). Every project gets a small location
 hierarchy (2 Blocks, a few Floors, a Zone, a Room — deep enough to exercise
