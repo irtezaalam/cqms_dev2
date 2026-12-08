@@ -171,6 +171,29 @@ export function LogFindingForm({
         locationMeetsMinimum &&
         rootCauseReady &&
         accountableDepartmentReady));
+  const missingRequirements = [
+    description.trim().length < 3
+      ? "Description"
+      : null,
+    ...(isIssue
+      ? [
+          !locationMeetsMinimum
+            ? workType === "FINISHING"
+              ? "Location (select all four tiers)"
+              : "Location (select at least the first two tiers)"
+            : null,
+          !finalCategory.length
+            ? category === "Other"
+              ? "Work Trade (specify the trade)"
+              : "Work Trade"
+            : null,
+          !rootCauseReady ? "Root cause (specify the cause)" : null,
+          !accountableDepartmentReady
+            ? "Accountable department (specify the department)"
+            : null,
+        ]
+      : []),
+  ].filter((requirement): requirement is string => requirement !== null);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -280,6 +303,17 @@ export function LogFindingForm({
           />
         </div>
       </div>
+
+      <CameraCapture
+        projectId={projectId}
+        category={
+          finalCategory.trim()
+            ? finalCategory.toLowerCase().replace(/\s+/g, "-")
+            : "findings"
+        }
+        value={photos}
+        onChange={(urls) => set(setPhotos, urls)}
+      />
 
       <Textarea
         value={description}
@@ -508,20 +542,26 @@ export function LogFindingForm({
         </div>
       )}
 
-      <CameraCapture
-        projectId={projectId}
-        category={
-          finalCategory.trim()
-            ? finalCategory.toLowerCase().replace(/\s+/g, "-")
-            : "findings"
-        }
-        value={photos}
-        onChange={(urls) => set(setPhotos, urls)}
-      />
-
       {error && <p className="text-sm text-site-red">{error}</p>}
       {lastLogged && !error && (
         <p className="text-sm text-site-green">{lastLogged}</p>
+      )}
+
+      {missingRequirements.length > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-sm border border-site-orange/30 bg-site-orange/5 p-3 text-sm"
+        >
+          <p className="font-medium">
+            Complete these fields to log this {isIssue ? "issue" : "observation"}:
+          </p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {missingRequirements.map((requirement) => (
+              <li key={requirement}>{requirement}</li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <Button type="submit" disabled={isPending || !canSubmit}>
